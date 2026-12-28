@@ -1,0 +1,218 @@
+package com.limelight.brp.players;
+
+import static com.limelight.brp.players.Device.until;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
+
+import android.Manifest;
+import android.app.Instrumentation;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.TextView;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.limelight.R;
+import com.limelight.StandInStream;
+import com.limelight.brp.players.CallView.State;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Players over the real stream screen: what reaches the computer, and what never may. */
+public class StreamPlayersTest {
+    private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    private PlayersHub hub;
+    private Device friend;
+    private StandInStream stream;
+
+    @Before
+    public void play() {
+        assumeTrue(Build.VERSION.SDK_INT >= 29);
+        instrumentation.getUiAutomation().grantRuntimePermission(instrumentation.getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        instrumentation.runOnMainSync(() -> {
+            hub = PlayersHub.get(instrumentation.getTargetContext());
+            assumeTrue("only where nobody uses Players", !hub.enabled());
+            hub.turnOn("Rafa");
+        });
+        friend = new Device("Friend");
+        friend.forget();
+        friend.start();
+        stream = StandInStream.open(instrumentation);
+        until("the stream is up", stream::connected);
+        until("Players is on", () -> hub.overview().state() == Overview.State.ON);
+        String uri = friend.invitation();
+        instrumentation.runOnMainSync(() -> hub.players().acceptInvite(uri, new Players.Redeemed() {
+            @Override
+            public void waiting(String name, String code) {
+            }
+
+            @Override
+            public void done(String device, String reason) {
+            }
+        }));
+        until("the request arrives", () -> !friend.asked.isEmpty());
+        friend.players.answerPair(friend.asked.get(0).id(), true);
+        until("they are connected", () -> friend.online(hub.overview().myId()));
+        SystemClock.sleep(1500); // the stream hides the bars of the system
+    }
+
+    @After
+    public void stop() {
+        if (friend == null) {
+            return;
+        }
+        instrumentation.runOnMainSync(() -> {
+            hub.players().leaveCall();
+            hub.players().removePlayer(friend.id());
+        });
+        until("the friend is forgotten", () -> hub.overview().players().isEmpty());
+        instrumentation.runOnMainSync(() -> {
+            hub.turnOff();
+            stream.game.finish();
+        });
+        friend.stop();
+        friend.forget();
+    }
+
+    @Test
+    public void aCallLeavesTheGameAlone() throws Exception {
+        String me = hub.overview().myId();
+        key(KeyEvent.KEYCODE_A);
+        assertEquals("the game has the keys", List.of("down A", "up A"), take());
+
+        friend.players.call(me, false);
+        until("it rings", () -> hub.call().state == State.RINGING);
+        shot("ringing");
+        key(KeyEvent.KEYCODE_ENTER);
+        assertEquals("ringing takes no key", 2, take().size());
+        assertEquals(State.RINGING, hub.call().state);
+        tap(R.string.players_answer);
+        until("they talk", 30, () -> friend.connected(me));
+        assertTrue("the taps stay here", take().isEmpty());
+        assertEquals("the friend hears Rafa", false, friend.call.members.get(0).muted());
+        shot("in-call");
+        tap(R.string.players_mute);
+        until("the mute is seen", () -> friend.call.members.get(0).muted());
+
+        instrumentation.sendKeySync(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W));
+        assertEquals(List.of("down W"), take());
+        friend.players.write(me, "look behind you", "");
+        until("the message arrives", () -> hub.overview().unreadCount() == 1);
+        tap(find(view -> view.isShown() && view instanceof TextView label && label.getText().toString().contains("1 new message")));
+        tap(R.string.players_back);
+        tap("look behind you");
+        instrumentation.sendKeySync(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W));
+        assertEquals("what was held is released", List.of("up W"), take());
+        shot("panel");
+        View field = find(view -> view instanceof EditText && view.isShown());
+        tap(field);
+        instrumentation.sendStringSync("thanks");
+        key(KeyEvent.KEYCODE_ENTER);
+        SystemClock.sleep(800);
+        shot("typed");
+        until("the answer arrives", () -> !friend.arrived.isEmpty());
+        assertEquals("thanks", friend.arrived.get(0).text().trim());
+        assertTrue("nothing typed or tapped reaches the computer: " + stream.sent, take().isEmpty());
+
+        key(KeyEvent.KEYCODE_BACK); // the keyboard
+        SystemClock.sleep(800);
+        tap(R.string.players_back_to_game); // anywhere on the game
+        SystemClock.sleep(500);
+        key(KeyEvent.KEYCODE_A);
+        assertEquals("the game has the keys again", List.of("down A", "up A"), take());
+
+        instrumentation.runOnMainSync(() -> stream.game.finish());
+        SystemClock.sleep(1500);
+        assertEquals("the call goes on without the game", State.ACTIVE, hub.call().state);
+        assertTrue(friend.connected(me));
+    }
+
+    private List<String> take() {
+        instrumentation.waitForIdleSync();
+        List<String> sent = List.copyOf(stream.sent);
+        stream.sent.clear();
+        return sent;
+    }
+
+    private void key(int code) {
+        instrumentation.sendKeyDownUpSync(code);
+    }
+
+    private interface Wanted {
+        boolean is(View view);
+    }
+
+    private View find(Wanted wanted) {
+        AtomicReference<View> found = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> found.set(find(stream.game.getWindow().getDecorView(), wanted)));
+        return found.get();
+    }
+
+    private static View find(View view, Wanted wanted) {
+        if (wanted.is(view)) {
+            return view;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = find(group.getChildAt(i), wanted);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void tap(int words) {
+        tap(instrumentation.getTargetContext().getString(words));
+    }
+
+    private void tap(String text) {
+        AtomicReference<View> found = new AtomicReference<>();
+        until("shown: " + text, () -> {
+            found.set(find(view -> view.isShown() && (text.contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription())
+                    || view instanceof TextView label && text.contentEquals(label.getText()))));
+            return found.get() != null && found.get().getWidth() > 0;
+        });
+        tap(found.get());
+    }
+
+    private void tap(View view) {
+        Rect place = new Rect();
+        instrumentation.runOnMainSync(() -> {
+            int[] at = new int[2];
+            view.getLocationOnScreen(at);
+            place.set(at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight());
+        });
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            instrumentation.sendPointerSync(MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, place.centerX(), place.centerY(), 0));
+        }
+    }
+
+    private void shot(String name) throws Exception {
+        if (InstrumentationRegistry.getArguments().getString("shots") == null) {
+            return;
+        }
+        SystemClock.sleep(600);
+        Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+        try (FileOutputStream out = new FileOutputStream(new File(instrumentation.getTargetContext().getExternalFilesDir(null), name + ".png"))) {
+            screen.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+}

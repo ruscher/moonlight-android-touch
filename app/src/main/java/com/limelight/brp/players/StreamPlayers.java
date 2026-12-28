@@ -251,6 +251,7 @@ public final class StreamPlayers implements PlayersHub.Listener, PlayersView.Hos
         }
         words.setText(text);
         mute.setVisibility(active && !hub.pushToTalk() ? View.VISIBLE : View.GONE);
+        words.setPaddingRelative(Look.dp(dark, mute.getVisibility() == View.VISIBLE ? 2 : 14), 0, Look.dp(dark, 14), 0);
         Look.picture(mute, call.muted ? R.drawable.ic_microphone_off : R.drawable.ic_microphone, call.muted ? R.string.players_unmute : R.string.players_mute);
         boolean shown = here && !ringing && !text.isEmpty();
         if (shown && pill.getVisibility() != View.VISIBLE) {

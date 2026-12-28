@@ -54,7 +54,7 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
     private Page list, shown;
     /** Asked for before the session was ready. */
     private Runnable wanted;
-    private boolean wide;
+    private boolean tight, wide;
 
     public PlayersView(Context context, Host host) {
         super(context);
@@ -122,6 +122,7 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         addView(panes, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setOnApplyWindowInsetsListener((view, insets) -> {
             setPadding(0, 0, 0, below(insets));
+            room();
             return insets;
         });
         overviewChanged();
@@ -169,6 +170,7 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
             wide = two;
             post(this::arrange);
         }
+        post(this::room);
     }
 
     // Pages
@@ -247,11 +249,26 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         close.setVisibility(host.overGame() ? VISIBLE : GONE);
         boolean all = top != null && top.fills();
         host.fill(all);
-        for (View part : new View[]{head, notice}) {
-            part.setVisibility(all || part == notice && noticeText.length() == 0 ? GONE : VISIBLE);
-        }
-        showStrip();
+        frame();
         look();
+    }
+
+    /** A phone on its side leaves two lines above the keyboard: they are for what is written. */
+    private void room() {
+        int left = getHeight() - getPaddingBottom();
+        boolean now = getPaddingBottom() > Look.dp(context, 100) && left < Look.dp(context, 240);
+        if (now != tight && getHeight() > 0) {
+            tight = now;
+            frame();
+        }
+    }
+
+    /** What stands around the page. */
+    private void frame() {
+        boolean all = tight || shown != null && shown.fills();
+        head.setVisibility(all ? GONE : VISIBLE);
+        notice.setVisibility(all || noticeText.length() == 0 ? GONE : VISIBLE);
+        showStrip();
     }
 
     private static void put(FrameLayout place, Page page) {
@@ -397,16 +414,14 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
     @Override
     public void told(String text) {
         noticeText.setText(text);
-        if (shown == null || !shown.fills()) {
-            notice.setVisibility(VISIBLE);
-        }
+        frame();
     }
 
     /** The call, while another page is open. */
     private void showStrip() {
         CallView call = hub.call();
         boolean ringing = call.state == CallView.State.RINGING;
-        strip.setVisibility(call.state == CallView.State.IDLE || shown instanceof CallPage || shown != null && shown.fills() ? GONE : VISIBLE);
+        strip.setVisibility(call.state == CallView.State.IDLE || shown instanceof CallPage || shown != null && shown.fills() || tight && !ringing ? GONE : VISIBLE);
         stripTitle.setText(call.withName);
         stripState.setText(state(call));
         stripAnswer.setVisibility(ringing ? VISIBLE : GONE);
