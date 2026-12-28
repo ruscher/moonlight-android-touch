@@ -22,7 +22,7 @@
     <string name="players_settings">Configurações de Jogadores</string>
     <string name="players_choose">Escolha uma conversa</string>
     <string name="players_nobody">Ainda não há ninguém aqui. Convide alguém ou use o convite que você recebeu.</string>
-    <string name="players_online">On-line</string>
+    <string name="players_online">Online</string>
     <string name="players_offline">Off-line</string>
     <string name="players_blocked">Bloqueado</string>
     <string name="players_no_route">Fora do alcance desta rede</string>

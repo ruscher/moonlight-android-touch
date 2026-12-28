@@ -144,7 +144,7 @@ final class ListPage extends Page {
             about = group.state().equals(Group.INVITED) ? context.getString(R.string.players_group_invited, overview.nameOf(group.owner()))
                     : context.getResources().getQuantityString(R.plurals.players_people, group.members().size(), group.members().size());
         }
-        TextView state = Look.oneLine(Look.quiet(context, about));
+        TextView state = Look.quiet(context, about); // whole: it says why someone cannot be reached
         if (player != null && player.online() && !player.player().blocked()) {
             state.setTextColor(context.getColor(R.color.brp_status_online));
         }

@@ -297,6 +297,9 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
     // What others open here
 
     public void showConversation(String conversation) {
+        if (conversation.isEmpty()) {
+            return;
+        }
         if (list == null) {
             wanted = () -> showConversation(conversation);
         } else if (!(top() instanceof ConversationPage page && page.conversation().equals(conversation))
@@ -311,6 +314,10 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         } else if (hub.call().state != CallView.State.IDLE && !(top() instanceof CallPage)) {
             open(new CallPage(this));
         }
+    }
+
+    boolean showsCall() {
+        return shown instanceof CallPage;
     }
 
     public void showInvitation(String link) {

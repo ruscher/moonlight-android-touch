@@ -3,8 +3,6 @@ package com.limelight.brp.players;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
-import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,14 +23,12 @@ public final class PlayersActivity extends Activity implements PlayersView.Host 
     private PlayersView view;
     private FrameLayout root;
     private OnBackInvokedCallback back;
-    private Configuration shownWith;
     private boolean full;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UiHelper.setLocale(this);
-        shownWith = new Configuration(getResources().getConfiguration());
         root = new FrameLayout(this);
         setContentView(root);
         UiHelper.notifyNewRootView(this);
@@ -49,16 +45,16 @@ public final class PlayersActivity extends Activity implements PlayersView.Host 
             back = () -> view.back();
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
         }
-        show();
-        if (state == null) {
-            handle(getIntent());
-        }
-    }
-
-    private void show() {
-        root.removeAllViews();
         view = new PlayersView(this, this);
         root.addView(view);
+        if (state == null) {
+            handle(getIntent());
+        } else {
+            view.showConversation(state.getString(CONVERSATION, ""));
+            if (state.getBoolean(ACTION_CALL)) {
+                view.showCall();
+            }
+        }
     }
 
     @Override
@@ -95,16 +91,13 @@ public final class PlayersActivity extends Activity implements PlayersView.Host 
         }
     }
 
-    /** Colors, text sizes and direction come from the new configuration. The call and the messages belong to the hub. */
+    /** A new theme, text size or language makes this screen again. The call and the messages belong to the hub. */
     @Override
-    public void onConfigurationChanged(Configuration now) {
-        super.onConfigurationChanged(now);
-        int changed = shownWith.diff(now);
-        shownWith = new Configuration(now);
-        if (view != null && (changed & (ActivityInfo.CONFIG_UI_MODE | ActivityInfo.CONFIG_FONT_SCALE | ActivityInfo.CONFIG_LAYOUT_DIRECTION)) != 0) {
-            String conversation = view.conversation();
-            show();
-            view.showConversation(conversation);
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (view != null) {
+            state.putString(CONVERSATION, view.conversation());
+            state.putBoolean(ACTION_CALL, view.showsCall());
         }
     }
 

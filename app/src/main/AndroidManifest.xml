@@ -193,7 +193,7 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="true"
-            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|orientation|screenSize|smallestScreenSize"
             android:label="@string/players_title" />
         <!-- Links with an invitation. It only fills the invitation in; the person goes on from there -->
         <activity-alias
