@@ -121,12 +121,12 @@ public class StreamPlayersTest {
         shot("panel");
         View field = find(view -> view instanceof EditText && view.isShown());
         tap(field);
-        instrumentation.sendStringSync("thanks");
+        instrumentation.sendStringSync("42");
         key(KeyEvent.KEYCODE_ENTER);
         SystemClock.sleep(800);
         shot("typed");
         until("the answer arrives", () -> !friend.arrived.isEmpty());
-        assertEquals("thanks", friend.arrived.get(0).text().trim());
+        assertEquals("42", friend.arrived.get(0).text().trim());
         assertTrue("nothing typed or tapped reaches the computer: " + stream.sent, take().isEmpty());
 
         key(KeyEvent.KEYCODE_BACK); // the keyboard
