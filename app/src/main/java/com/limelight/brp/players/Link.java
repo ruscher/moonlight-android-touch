@@ -341,7 +341,10 @@ final class Link {
                 }
                 dialers.put(device, this);
             }
-            if (!reason.equals(problems.put(device, reason))) {
+            // What the other side said stands until it says something else.
+            String before = problems.get(device);
+            boolean said = ("version".equals(before) || "removed".equals(before)) && reason.equals("no-route");
+            if (!said && !connections.containsKey(device) && !reason.equals(problems.put(device, reason))) {
                 listener.unreachable(device);
             }
             double seconds = DIAL_DELAYS[Math.min(attempt, DIAL_DELAYS.length - 1)];

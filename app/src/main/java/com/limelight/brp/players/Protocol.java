@@ -105,7 +105,7 @@ public final class Protocol {
         message("group.gone", "id", ITEM);
         message("call.start", "call", ITEM, "group", ITEM, "video", FLAG);
         message("call.ring", "call", ITEM, "from", PERSON, "video", FLAG, "secs", NUMBER, "?group", ITEM);
-        for (String type : new String[]{"call.accept", "call.decline", "call.busy", "call.leave", "call.rejoin", "call.taken"}) {
+        for (String type : new String[]{"call.accept", "call.decline", "call.busy", "call.leave", "call.rejoin"}) {
             message(type, "call", ITEM);
         }
         message("call.self", "call", ITEM, "muted", FLAG, "camera", FLAG);

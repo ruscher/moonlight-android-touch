@@ -324,9 +324,13 @@ public class CallsTest {
         assertEquals(List.of(ana.id), bia.view.viewers);
         caio.client.present(null);
         run();
-        assertTrue("one presenter at a time", caio.media.stopped);
-        assertEquals(bia.id, caio.view.presenter);
-        bia.client.stopPresenting();
+        assertTrue("one presenter at a time", bia.media.stopped);
+        assertFalse(bia.view.presenting);
+        bia.client.stopPresenting(); // late: it ends only what this person shows
+        run();
+        assertEquals(caio.id, ana.view.presenter);
+        assertTrue(caio.view.presenting && !caio.media.stopped);
+        caio.client.stopPresenting();
         run();
         assertEquals("", ana.view.presenter);
         assertFalse(ana.view.watching);

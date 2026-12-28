@@ -194,12 +194,6 @@ final class CallClient {
         }
         switch (kind) {
             case "call.end" -> finish(message.optString("reason"));
-            case "call.taken" -> {
-                media.stopScreen();
-                view.presenting = false;
-                view.viewers = List.of();
-                show();
-            }
             case "call.roster" -> {
                 if (view.state != State.RINGING) {
                     roster(message);

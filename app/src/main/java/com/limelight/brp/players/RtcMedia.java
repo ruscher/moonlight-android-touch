@@ -572,7 +572,9 @@ final class RtcMedia implements Media {
         }
 
         void adapt(Quality quality) {
-            source.adaptOutputFormat(quality.side, quality.side, quality.rate);
+            // By pixels and in no aspect ratio of ours: a width and a height would cut the picture to their shape.
+            int most = quality.side * quality.side * 3 / 4;
+            source.adaptOutputFormat(VideoSource.AspectRatio.UNDEFINED, most, VideoSource.AspectRatio.UNDEFINED, most, quality.rate);
         }
 
         void close() {

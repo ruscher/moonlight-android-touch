@@ -75,6 +75,10 @@ public interface StreamSession {
     /** Native touch on: the host may draw its own controller (Touch controls). */
     boolean nativeTouchEnabled();
 
+    // --- Players
+    /** Null on an Android too old for it. */
+    com.limelight.brp.players.StreamPlayers players();
+
     // --- Overlay and session
     int PERF_OFF = 0, PERF_MINIMAL = 1, PERF_DETAILED = 2;
     int perfOverlayMode();

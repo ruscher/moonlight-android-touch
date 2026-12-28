@@ -965,6 +965,7 @@ public final class Players {
                 ask(() -> {
                     if (redeeming == attempt) {
                         redeeming = null;
+                        refreshNow(); // the window knows the player before it opens the conversation
                         tell(() -> redeemed.done(result.isEmpty() ? invite.device() : "", result));
                     }
                 });

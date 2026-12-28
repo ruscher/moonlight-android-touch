@@ -25,5 +25,6 @@
     <color name="brp_on_primary">#FFFFFF</color>
     <color name="brp_on_primary_ripple">#3DFFFFFF</color>
     <color name="brp_legacy_bars">#151A35</color>
+    <color name="brp_danger">#B3261E</color>
     <color name="brp_scrim">#99000000</color>
 </resources>

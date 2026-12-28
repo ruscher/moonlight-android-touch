@@ -49,6 +49,7 @@ final class Store implements AutoCloseable {
         db = SQLiteDatabase.openOrCreateDatabase(file, null);
         db.setForeignKeyConstraintsEnabled(true);
         db.enableWriteAheadLogging();
+        read("PRAGMA synchronous=NORMAL"); // signaling shares this thread, and busy storage must not stall a call
         read("PRAGMA secure_delete=ON");
         if (db.getVersion() > SCHEMA) {
             db.close();

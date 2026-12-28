@@ -27,9 +27,14 @@
 
             <TextView
                 style="@style/Brp.Title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_height="28sp"
+                android:gravity="center_vertical"
                 android:accessibilityHeading="true"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="13sp"
+                android:autoSizeMaxTextSize="20sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="@string/brp_brand_title" />
 
             <TextView
@@ -38,6 +43,14 @@
                 android:layout_height="wrap_content"
                 android:text="@string/brp_brand_subtitle" />
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/playersButton"
+            style="@style/Brp.IconButton"
+            android:nextFocusRight="@+id/manuallyAddPc"
+            android:contentDescription="@string/players_title"
+            android:tooltipText="@string/players_title"
+            android:src="@drawable/ic_players" />
 
         <ImageButton
             android:id="@+id/manuallyAddPc"

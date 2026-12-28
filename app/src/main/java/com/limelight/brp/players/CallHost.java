@@ -246,12 +246,8 @@ final class CallHost {
 
     private void stage(Hosted hosted, Member member, boolean on) {
         String id = member.who.id;
-        if (on && !hosted.presenter.isEmpty() && !hosted.presenter.equals(id)) {
-            post.send(id, Protocol.of("call.taken", "call", hosted.id));
-            return;
-        }
         if (on) {
-            hosted.presenter = id;
+            hosted.presenter = id; // whoever showed a screen before stops on seeing the roster
         } else if (hosted.presenter.equals(id)) {
             hosted.presenter = "";
         }

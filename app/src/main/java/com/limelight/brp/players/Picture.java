@@ -23,6 +23,13 @@ public final class Picture implements VideoSink {
         shown = sink;
     }
 
+    /** For a view that leaves after another one took the picture over. */
+    synchronized void stopShowingOn(VideoSink sink) {
+        if (shown == sink) {
+            shown = null;
+        }
+    }
+
     @Override
     public synchronized void onFrame(VideoFrame frame) {
         if (shown != null) {
