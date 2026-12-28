@@ -1,0 +1,204 @@
+package com.limelight.brp.players;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.limelight.brp.players.Link.PairRequest;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** A session of its own in the test process, and everything its screens were told. */
+final class Device implements Players.Window {
+    final String name;
+    final Players players;
+    final File file;
+    final List<ChatMessage> arrived = new CopyOnWriteArrayList<>();
+    final List<PairRequest> asked = new CopyOnWriteArrayList<>();
+    final List<String> codes = new CopyOnWriteArrayList<>();
+    final Map<String, Picture> pictures = new HashMap<>();
+    volatile Overview overview = Overview.empty(Overview.State.OFF, "");
+    volatile CallView call = new CallView();
+    volatile Set<String> speaking = Set.of();
+
+    /** The device of {@code name} keeps its key and history between sessions of the same test. */
+    Device(String name) {
+        this(name, 0);
+    }
+
+    Device(String name, int port) {
+        this.name = name;
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        file = new File(context.getNoBackupFilesDir(), "test-" + name + ".db");
+        players = new Players(context, this, Runnable::run, new Players.Profile(name, name + "'s phone", 0, false), file, port, "brp-test-" + name);
+    }
+
+    Device start() {
+        players.start();
+        until("the session starts", () -> overview.state() == Overview.State.ON);
+        return this;
+    }
+
+    void stop() {
+        players.stop();
+    }
+
+    void forget() {
+        for (String suffix : new String[]{"", "-wal", "-shm", "-journal"}) {
+            new File(file.getPath() + suffix).delete();
+        }
+    }
+
+    String id() {
+        return overview.myId();
+    }
+
+    boolean online(String device) {
+        Overview.PlayerView view = overview.player(device);
+        return view != null && view.online();
+    }
+
+    List<ChatMessage> messages(String conversation) {
+        CountDownLatch read = new CountDownLatch(1);
+        List<ChatMessage> messages = new CopyOnWriteArrayList<>();
+        players.read(conversation, 0, 50, page -> {
+            messages.addAll(page);
+            read.countDown();
+        });
+        try {
+            assertTrue(read.await(5, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+        return messages;
+    }
+
+    String invitation() {
+        List<Protocol.Invite> made = new CopyOnWriteArrayList<>();
+        players.invite(made::add);
+        until("an invitation is made", () -> !made.isEmpty());
+        return made.get(0).toUri();
+    }
+
+    /** Redeems {@code uri}; the device it belongs to, once the other person accepted. */
+    String redeem(String uri) {
+        List<String> done = new CopyOnWriteArrayList<>();
+        players.acceptInvite(uri, new Players.Redeemed() {
+            @Override
+            public void waiting(String name, String code) {
+                codes.add(code);
+            }
+
+            @Override
+            public void done(String device, String reason) {
+                done.add(reason.isEmpty() ? device : "refused: " + reason);
+            }
+        });
+        until("the invitation is answered", () -> !done.isEmpty());
+        return done.get(0);
+    }
+
+    void befriend(Device guest) {
+        String uri = invitation();
+        int before = asked.size();
+        Thread accepting = new Thread(() -> {
+            until("the request arrives", () -> asked.size() > before);
+            players.answerPair(asked.get(asked.size() - 1).id(), true);
+        });
+        accepting.start();
+        assertEquals(id(), guest.redeem(uri));
+        assertEquals("both people saw the same code", codes.get(codes.size() - 1), guest.codes.get(0));
+        until("they are connected", () -> online(guest.id()) && guest.online(id()));
+    }
+
+    interface Condition {
+        boolean holds();
+    }
+
+    static void until(String what, Condition condition) {
+        until(what, 15, condition);
+    }
+
+    static void until(String what, int seconds, Condition condition) {
+        long deadline = System.nanoTime() + seconds * 1_000_000_000L;
+        while (!condition.holds()) {
+            assertTrue("in time: " + what, System.nanoTime() < deadline);
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
+
+    boolean connected(String device) {
+        CallView.Member member = call.member(device);
+        return member != null && member.link() == CallView.LinkState.CONNECTED;
+    }
+
+    @Override
+    public void overviewChanged(Overview overview) {
+        this.overview = overview;
+    }
+
+    @Override
+    public void conversationChanged(String conversation) {
+    }
+
+    @Override
+    public void messageArrived(ChatMessage message) {
+        arrived.add(message);
+    }
+
+    @Override
+    public void callChanged(CallView view) {
+        call = view;
+    }
+
+    @Override
+    public void speakingChanged(Set<String> speaking) {
+        this.speaking = speaking;
+    }
+
+    @Override
+    public void pictureChanged(String device, String kind, Picture picture) {
+        synchronized (pictures) {
+            pictures.put(device + kind, picture);
+        }
+    }
+
+    Picture picture(String device, String kind) {
+        synchronized (pictures) {
+            return pictures.get(device + kind);
+        }
+    }
+
+    @Override
+    public void sourceEnded(String kind, String reason) {
+    }
+
+    @Override
+    public void storageFailed() {
+        throw new AssertionError("the database failed");
+    }
+
+    @Override
+    public void pairAsked(PairRequest request, String code) {
+        codes.add(code);
+        asked.add(request);
+    }
+
+    @Override
+    public void pairGone(String device) {
+    }
+}
