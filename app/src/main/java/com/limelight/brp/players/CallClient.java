@@ -308,6 +308,7 @@ final class CallClient {
         boolean presenting = presenter.equals(me);
         if (view.presenting && !presenting) {
             media.stopScreen();
+            asked.clear();
         }
         List<CallView.Member> members = new ArrayList<>();
         for (JSONObject member : others) {

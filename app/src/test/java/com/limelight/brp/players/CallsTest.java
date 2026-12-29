@@ -358,6 +358,24 @@ public class CallsTest {
     }
 
     @Test
+    public void aScreenShownAgainIsChosenAgain() {
+        talk(ana, bia);
+        ana.client.present(null);
+        run();
+        bia.client.watch(true);
+        run();
+        assertEquals(Set.of(bia.id), ana.media.viewers);
+        bia.client.present(null);
+        run();
+        ana.client.present(null);
+        run();
+        assertTrue(ana.view.presenting);
+        assertFalse(bia.view.watching);
+        assertEquals(Set.of(), ana.media.viewers);
+        assertEquals(List.of(), ana.view.viewers);
+    }
+
+    @Test
     public void lateNewsOfAnEarlierCallChangesNothing() {
         talk(ana, bia);
         String old = ana.view.call;
