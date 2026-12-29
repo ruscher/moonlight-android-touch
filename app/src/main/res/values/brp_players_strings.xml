@@ -14,6 +14,8 @@
     <string name="players_old_android">Players needs Android 8 or newer. Connecting to a computer and playing work as before.</string>
     <string name="players_starting">Starting…</string>
     <string name="players_failed">Players could not start</string>
+    <string name="players_damaged">The file with your players and conversations is damaged. If you start over, that file is kept aside and you invite your players again.</string>
+    <string name="players_start_over">Start over</string>
     <string name="players_welcome">Talk with the people you play with</string>
     <string name="players_welcome_text">Write, call and show each other a screen, also without a game. Only people you invite can reach you, and nobody controls your phone from here.</string>
     <string name="players_welcome_note">While Big Remote Play is open, it then waits for your players on your own networks. No server and no account are used.</string>

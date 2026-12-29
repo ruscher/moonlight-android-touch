@@ -56,12 +56,31 @@ final class Store implements AutoCloseable {
     Store(File file) {
         // Android's own answer to a damaged file is to delete it: here it stays, and opening it fails.
         db = SQLiteDatabase.openOrCreateDatabase(file.getPath(), null, damaged -> LimeLog.severe("Players: the file of the conversations is damaged"));
+        try {
+            prepare();
+        } catch (SQLiteException e) {
+            db.close();
+            throw e;
+        }
+    }
+
+    /** Leaves a damaged {@code file} under another name, over one from before, for a new one to begin. */
+    static void setAside(File file) {
+        for (String suffix : new String[]{"", "-wal", "-shm"}) {
+            File part = new File(file.getPath() + suffix);
+            if (part.exists() && !part.renameTo(new File(file.getPath() + ".damaged" + suffix))) {
+                LimeLog.severe("Players: the damaged file could not be set aside");
+                return;
+            }
+        }
+    }
+
+    private void prepare() {
         db.setForeignKeyConstraintsEnabled(true);
         db.enableWriteAheadLogging();
         read("PRAGMA synchronous=NORMAL"); // signaling shares this thread, and busy storage must not stall a call
         read("PRAGMA secure_delete=ON");
         if (db.getVersion() > SCHEMA) {
-            db.close();
             throw new SQLiteException("the players' file comes from a newer version");
         }
         if (db.getVersion() == 0) {

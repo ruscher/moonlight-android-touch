@@ -13,6 +13,8 @@
     <string name="players_old_android">Mitspieler braucht Android 8 oder neuer. Verbinden mit einem Computer und Spielen funktionieren weiterhin.</string>
     <string name="players_starting">Wird gestartet…</string>
     <string name="players_failed">Mitspieler konnte nicht gestartet werden</string>
+    <string name="players_damaged">Die Datei mit deinen Mitspielern und Unterhaltungen ist beschädigt. Wenn du neu anfängst, wird sie beiseitegelegt und du lädst deine Mitspieler erneut ein.</string>
+    <string name="players_start_over">Neu anfangen</string>
     <string name="players_welcome">Mit deinen Mitspielern reden</string>
     <string name="players_welcome_text">Schreibt euch, ruft euch an und zeigt euch den Bildschirm, auch ohne Spiel. Nur wen du einlädst, kann dich erreichen, und niemand steuert von hier aus dein Telefon.</string>
     <string name="players_welcome_note">Solange Big Remote Play geöffnet ist, wartet es in deinen eigenen Netzwerken auf deine Mitspieler. Kein Server und kein Konto werden verwendet.</string>

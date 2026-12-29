@@ -13,6 +13,8 @@
     <string name="players_old_android">Giocatori richiede Android 8 o successivo. Collegarsi a un computer e giocare funzionano come prima.</string>
     <string name="players_starting">Avvio…</string>
     <string name="players_failed">Impossibile avviare Giocatori</string>
+    <string name="players_damaged">Il file con i tuoi giocatori e le conversazioni è danneggiato. Se ricominci, quel file viene messo da parte e inviti di nuovo i tuoi giocatori.</string>
+    <string name="players_start_over">Ricomincia</string>
     <string name="players_welcome">Parla con chi gioca con te</string>
     <string name="players_welcome_text">Scrivetevi, chiamatevi e mostratevi lo schermo, anche senza un gioco. Solo chi inviti può raggiungerti, e nessuno controlla il tuo telefono da qui.</string>
     <string name="players_welcome_note">Finché Big Remote Play è aperto, attende i tuoi giocatori sulle tue reti. Non si usano server né account.</string>

@@ -7,8 +7,8 @@ import java.util.Set;
 /** Everything the list of players and conversations shows. */
 public record Overview(State state, String myId, int port, List<PlayerView> players, List<Group> groups,
                        Map<String, ChatMessage> last, Map<String, Integer> unread, Set<String> quiet) {
-    /** DAMAGED: the file of the conversations could not be opened. */
-    public enum State {OFF, STARTING, ON, FAILED, DAMAGED}
+    /** UNREADABLE: the conversations could not be opened now. DAMAGED: they never will. */
+    public enum State {OFF, STARTING, ON, FAILED, UNREADABLE, DAMAGED}
 
     /** {@code problem} is why it is offline: "no-route", "refused", "removed", "version" or "". */
     public record PlayerView(Player player, boolean online, String problem, Set<String> abilities) {

@@ -3,6 +3,7 @@ package com.limelight.brp.players;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.Intent;
+import android.database.sqlite.SQLiteDatabaseCorruptException;
 import android.database.sqlite.SQLiteException;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
@@ -137,7 +138,7 @@ public final class Players {
     private Link.Redeeming redeeming;
 
     public Players(Context context, Window window, Executor toWindow, Profile profile) {
-        this(context, window, toWindow, profile, new File(context.getNoBackupFilesDir(), "players.db"), Protocol.DEFAULT_PORT, Identity.ALIAS);
+        this(context, window, toWindow, profile, file(context), Protocol.DEFAULT_PORT, Identity.ALIAS);
     }
 
     Players(Context context, Window window, Executor toWindow, Profile profile, File file, int port, String keyAlias) {
@@ -149,6 +150,10 @@ public final class Players {
         this.wantedPort = port;
         this.keyAlias = keyAlias;
         this.media = new RtcMedia(context, loop, new FromMedia());
+    }
+
+    static File file(Context context) {
+        return new File(context.getNoBackupFilesDir(), "players.db");
     }
 
     static String newId() {
@@ -175,7 +180,8 @@ public final class Players {
             } catch (GeneralSecurityException | IOException | RuntimeException e) {
                 LimeLog.severe("Players: not started: " + e);
                 closeNow();
-                publish(Overview.empty(e instanceof SQLiteException ? Overview.State.DAMAGED : Overview.State.FAILED));
+                publish(Overview.empty(e instanceof SQLiteDatabaseCorruptException ? Overview.State.DAMAGED
+                        : e instanceof SQLiteException ? Overview.State.UNREADABLE : Overview.State.FAILED));
             }
         });
     }

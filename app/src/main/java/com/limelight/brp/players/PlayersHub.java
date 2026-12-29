@@ -248,6 +248,13 @@ public final class PlayersHub implements Players.Window {
         settle();
     }
 
+    /** Without the players and conversations of a damaged file, which stays beside the new one. */
+    void startOver() {
+        close();
+        Store.setAside(Players.file(context));
+        settle();
+    }
+
     private boolean onScreen() {
         return !started.isEmpty();
     }

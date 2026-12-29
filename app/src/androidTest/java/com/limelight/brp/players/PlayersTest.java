@@ -25,6 +25,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -177,7 +178,7 @@ public class PlayersTest {
     }
 
     @Test
-    public void aDamagedFileIsToldAndKept() throws IOException {
+    public void aDamagedFileIsToldAndKeptWhenStartingOver() throws IOException {
         Device dora = new Device("Dora");
         devices.add(dora);
         dora.forget();
@@ -186,6 +187,14 @@ public class PlayersTest {
         dora.players.start();
         until("it is told", () -> dora.overview.state() == Overview.State.DAMAGED);
         assertArrayEquals(damaged, Files.readAllBytes(dora.file.toPath()));
+
+        Store.setAside(dora.file);
+        Device again = new Device("Dora");
+        devices.add(again);
+        again.start();
+        File aside = new File(dora.file.getPath() + ".damaged");
+        assertArrayEquals(damaged, Files.readAllBytes(aside.toPath()));
+        assertTrue(aside.delete());
     }
 
     @Test
