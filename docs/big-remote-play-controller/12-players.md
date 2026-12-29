@@ -40,6 +40,8 @@ outside it, so ending the stream keeps the call and ending the call keeps the st
   Messages have their own notification group, or a call is silenced with them.
 - The device key is in the Android Keystore; history is in `getNoBackupFilesDir()`.
 - org.webrtc is loaded at the first call.
+- A call only borrows the sound. Music that starts plays lower beside it. A phone call
+  takes it: the microphone closes, voices stop, and both come back afterwards.
 - A muted microphone is closed, not only silent: org.webrtc records for a line that has
   no track, so `RtcMedia` also tells the line not to send.
 - A microphone that fails to open leaves a mark in org.webrtc that ends the process at the
@@ -66,7 +68,8 @@ Refusing one keeps everything else. There is no overlay permission.
   other apps**, and Android can delay them while the phone rests.
 - On a locked phone a call is a notification, not a full-screen page.
 - The sound of the phone is not sent with its screen.
-- A real stream with a call on a physical phone was not tested; see below.
+- A call beside a real stream was tested on the emulator only, without its microphone:
+  the emulator's sound fails under a stream. See below.
 
 ## Tests
 
@@ -79,6 +82,10 @@ They pass on emulators with Android 8 and 16; the parts with
 three people and over a stream need Android 10.
 On Android 5 the app opens and Players explains what it needs.
 
+The app is distributed after R8, which removes what it cannot see being used: org.webrtc
+calls some classes only from native code. Make a call in the release APK too; the debug
+one proves nothing about it.
+
 The device tests use a second identity in the same phone (`LabPhone`) and a stand-in for
 the stream (`StandInStream`), so they need no computer. `tests/players_android_lab.py`
 of the desktop repository runs a whole conversation and call between the two programs.
@@ -88,9 +95,12 @@ The full matrix, with what was measured, is in the desktop repository:
 
 ### On a real phone (not yet run)
 
-- [ ] Read an invitation's QR code with the phone's own camera (read by an emulated one).
-- [ ] A call during a real stream: the game keeps its frame rate, the quick mute works.
-- [ ] A phone call arrives during a call: the microphone closes and comes back.
+These passed on the emulator, with simulated phone calls, screen and camera. A phone still
+has to show:
+
+- [ ] An invitation's QR code read by its own camera.
+- [ ] A call during a real stream, speaking into the phone: the game keeps its frame rate.
+- [ ] A phone call during a call: the microphone closes and comes back.
 - [ ] Bluetooth headset: voices move to it and back.
 - [ ] Screen off, then a call with **Stay reachable** on.
-- [ ] TalkBack through an invitation, a message and a call.
+- [ ] TalkBack through an invitation, a message and a call, by someone who uses it.
