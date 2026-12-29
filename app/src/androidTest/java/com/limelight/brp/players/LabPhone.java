@@ -38,9 +38,7 @@ public class LabPhone {
         String invite = InstrumentationRegistry.getArguments().getString("invite");
         assumeNotNull(invite);
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        for (String permission : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}) {
-            instrumentation.getUiAutomation().grantRuntimePermission(instrumentation.getTargetContext().getPackageName(), permission);
-        }
+        Device.allow(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA);
         phone = new Device("Lab phone");
         phone.forget();
         phone.start();

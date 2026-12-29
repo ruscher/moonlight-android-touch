@@ -3,13 +3,17 @@ package com.limelight.brp.players;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Instrumentation;
 import android.content.Context;
+import android.os.ParcelFileDescriptor;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.limelight.brp.players.Link.PairRequest;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +45,19 @@ final class Device implements Players.Window {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         file = new File(context.getNoBackupFilesDir(), "test-" + name + ".db");
         players = new Players(context, this, Runnable::run, new Players.Profile(name, name + "'s phone", 0, false), file, port, "brp-test-" + name);
+    }
+
+    /** Grants {@code permissions} to the program under test, as the person would. */
+    static void allow(String... permissions) {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        for (String permission : permissions) {
+            String command = "pm grant " + instrumentation.getTargetContext().getPackageName() + " " + permission;
+            try (InputStream done = new ParcelFileDescriptor.AutoCloseInputStream(instrumentation.getUiAutomation().executeShellCommand(command))) {
+                assertEquals("nothing to complain about", -1, done.read());
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        }
     }
 
     Device start() {

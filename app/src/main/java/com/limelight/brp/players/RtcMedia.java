@@ -100,7 +100,7 @@ final class RtcMedia implements Media {
     private AudioSource voiceSource;
     private AudioTrack voice;
     private Speech ownSpeech;
-    private boolean microphone;
+    private boolean microphone, recording;
     private Source camera, screen;
     private Set<String> viewers = Set.of();
     private boolean backCamera;
@@ -146,12 +146,7 @@ final class RtcMedia implements Media {
 
                     private void failed(String message) {
                         LimeLog.warning("Players: microphone: " + message);
-                        loop.post(() -> {
-                            if (microphone) {
-                                setMicrophone(false);
-                                reports.sourceEnded("voice", "failed");
-                            }
-                        });
+                        loop.post(RtcMedia.this::microphoneFailed);
                     }
                 })
                 .createAudioDeviceModule();
@@ -227,6 +222,7 @@ final class RtcMedia implements Media {
         removePeer(id);
         Peer peer = new Peer(id, gen);
         peers.put(id, peer);
+        record();
         PeerConnection.RTCConfiguration configuration = new PeerConnection.RTCConfiguration(List.of());
         configuration.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
         configuration.bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE;
@@ -260,6 +256,7 @@ final class RtcMedia implements Media {
         Peer peer = peers.remove(id);
         if (peer != null) {
             peer.close();
+            record();
         }
     }
 
@@ -339,7 +336,11 @@ final class RtcMedia implements Media {
                     later(() -> connection.setLocalDescription(new Described() {
                         @Override
                         public void onSetSuccess() {
-                            later(() -> reports.signal(id, offer ? "offer" : "answer", gen, Protocol.object("sdp", description.description)));
+                            later(() -> {
+                                // An answering line takes its limits only from here on.
+                                send();
+                                reports.signal(id, offer ? "offer" : "answer", gen, Protocol.object("sdp", description.description));
+                            });
                         }
                     }, description));
                 }
@@ -415,7 +416,16 @@ final class RtcMedia implements Media {
             RtpSender sender = lines.get(line).getSender();
             sender.setTrack(track, false);
             RtpParameters parameters = sender.getParameters();
-            if (line == VOICE || track == null || parameters.encodings.isEmpty()) {
+            if (parameters.encodings.isEmpty()) {
+                return;
+            }
+            if (line == VOICE) {
+                // A line without a track still opens the microphone, unless it is told not to send.
+                parameters.encodings.get(0).active = track != null;
+                sender.setParameters(parameters);
+                return;
+            }
+            if (track == null) {
                 return;
             }
             Quality quality = quality(line);
@@ -547,9 +557,36 @@ final class RtcMedia implements Media {
             return;
         }
         microphone = on;
+        record();
         sendToAll();
         if (!on) {
             ownSpeech.stop();
+        }
+    }
+
+    /**
+     * Records while the microphone is on and somebody is there to hear it. WebRTC would open the
+     * microphone by itself, but when that fails its next attempt ends the whole app; one that is
+     * already open here cannot fail there.
+     */
+    private void record() {
+        boolean wanted = microphone && !peers.isEmpty();
+        if (wanted == recording) {
+            return;
+        }
+        recording = wanted && sound.requestStartRecording();
+        if (!recording) {
+            sound.requestStopRecording();
+        }
+        if (wanted && !recording) {
+            microphoneFailed();
+        }
+    }
+
+    private void microphoneFailed() {
+        if (microphone) {
+            setMicrophone(false);
+            loop.post(() -> reports.sourceEnded("voice", "failed"));
         }
     }
 

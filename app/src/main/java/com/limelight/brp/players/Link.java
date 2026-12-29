@@ -343,7 +343,7 @@ final class Link {
             }
             // What the other side said stands until it says something else.
             String before = problems.get(device);
-            boolean said = ("version".equals(before) || "removed".equals(before)) && reason.equals("no-route");
+            boolean said = ("version".equals(before) || "removed".equals(before)) && (reason.equals("no-route") || reason.equals("refused"));
             if (!said && !connections.containsKey(device) && !reason.equals(problems.put(device, reason))) {
                 listener.unreachable(device);
             }

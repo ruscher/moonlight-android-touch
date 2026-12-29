@@ -40,6 +40,9 @@ outside it, so ending the stream keeps the call and ending the call keeps the st
   Messages have their own notification group, or a call is silenced with them.
 - The device key is in the Android Keystore; history is in `getNoBackupFilesDir()`.
 - org.webrtc is loaded at the first call.
+- A muted microphone is closed, not only silent. `RtcMedia` opens it itself and tells
+  the voice line not to send: org.webrtc records for a line that has no track, and ends
+  the process when the microphone fails to open twice.
 
 ## Permissions
 
@@ -55,6 +58,8 @@ Refusing one keeps everything else. There is no overlay permission.
 ## Limits
 
 - Android 8 or newer. On older versions the page says so and the rest works.
+- Before Android 10 one app records at a time: while another one has the microphone, a
+  call goes on muted and says why.
 - No push service: with the app closed, calls arrive only with **Stay reachable behind
   other apps**, and Android can delay them while the phone rests.
 - On a locked phone a call is a notification, not a full-screen page.
@@ -68,6 +73,9 @@ Refusing one keeps everything else. There is no overlay permission.
 ./gradlew :app:connectedNonRootDebugAndroidTest   # emulator or test phone, Android 8+
 ```
 
+They pass on emulators with Android 8 and 16; the part over a stream needs Android 10.
+On Android 5 the app opens and Players explains what it needs.
+
 The device tests use a second identity in the same phone (`LabPhone`) and a stand-in for
 the stream (`StandInStream`), so they need no computer. `tests/players_android_lab.py`
 of the desktop repository runs a whole conversation and call between the two programs.
@@ -77,7 +85,7 @@ The full matrix, with what was measured, is in the desktop repository:
 
 ### On a real phone (not yet run)
 
-- [ ] Read an invitation's QR code with the camera.
+- [ ] Read an invitation's QR code with the phone's own camera (read by an emulated one).
 - [ ] A call during a real stream: the game keeps its frame rate, the quick mute works.
 - [ ] A phone call arrives during a call: the microphone closes and comes back.
 - [ ] Bluetooth headset: voices move to it and back.

@@ -43,7 +43,7 @@ public class StreamPlayersTest {
     @Before
     public void play() {
         assumeTrue(Build.VERSION.SDK_INT >= 29);
-        instrumentation.getUiAutomation().grantRuntimePermission(instrumentation.getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        Device.allow(Manifest.permission.RECORD_AUDIO);
         instrumentation.runOnMainSync(() -> {
             hub = PlayersHub.get(instrumentation.getTargetContext());
             assumeTrue("only where nobody uses Players", !hub.enabled());

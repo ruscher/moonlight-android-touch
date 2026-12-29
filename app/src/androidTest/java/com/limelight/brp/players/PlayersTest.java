@@ -2,13 +2,13 @@ package com.limelight.brp.players;
 
 import static com.limelight.brp.players.Device.until;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
-import android.app.UiAutomation;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.SystemClock;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -28,8 +28,7 @@ public class PlayersTest {
     @Before
     public void supported() {
         assumeTrue(Build.VERSION.SDK_INT >= 26);
-        UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
-        automation.grantRuntimePermission(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        Device.allow(Manifest.permission.RECORD_AUDIO);
     }
 
     @After
@@ -136,11 +135,34 @@ public class PlayersTest {
             until("they are connected", 30, () -> caller.connected(callee.id()) && callee.connected(caller.id()));
             callee.players.setMuted(true);
             until("the mute is seen", () -> caller.call.members.get(0).muted());
-            assertFalse(caller.call.muted);
+            // Both share one microphone here, which older versions give to one recorder at a time.
+            assertTrue(!caller.call.muted || Build.VERSION.SDK_INT < 29);
             caller.players.leaveCall();
             until("it is over", () -> caller.call.state == State.IDLE && callee.call.state == State.IDLE);
             assertEquals("ended", callee.call.ended);
         }
         assertTrue("the conversation goes on", ana.online(bia.id()));
+    }
+
+    @Test
+    public void aMutedMicrophoneStaysClosed() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        ana.players.call(bia.id(), false);
+        until("it rings", () -> bia.call.state == State.RINGING);
+        ana.players.setMuted(true);
+        bia.players.acceptCall(false);
+        until("they are connected", 30, () -> ana.connected(bia.id()) && bia.connected(ana.id()));
+        SystemClock.sleep(500);
+        assertEquals(0, recorders());
+        bia.players.setMuted(false);
+        until("it opens", () -> recorders() == 1);
+        bia.players.setMuted(true);
+        until("it closes", () -> recorders() == 0);
+    }
+
+    private static int recorders() {
+        return InstrumentationRegistry.getInstrumentation().getTargetContext().getSystemService(AudioManager.class)
+                .getActiveRecordingConfigurations().size();
     }
 }
