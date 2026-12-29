@@ -357,7 +357,11 @@ final class Store implements AutoCloseable {
 
     /** Deletes messages stored before {@code before} (milliseconds). */
     int expire(long before) {
-        return db.delete("messages", "stored<" + before, null);
+        int gone = db.delete("messages", "stored<" + before, null);
+        if (gone > 0) {
+            emptyLog();
+        }
+        return gone;
     }
 
     Set<String> quiet() {

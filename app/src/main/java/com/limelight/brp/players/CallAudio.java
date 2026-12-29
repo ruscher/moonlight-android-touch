@@ -117,11 +117,13 @@ public final class CallAudio {
         @Override
         public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
             route();
+            hub.outputsChanged();
         }
 
         @Override
         public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
             route();
+            hub.outputsChanged();
         }
     };
 

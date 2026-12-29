@@ -137,7 +137,10 @@ final class GroupPage extends Page {
         }
         boolean joined = group.state().equals(Group.JOINED);
         if (mine && joined) {
-            Button more = Look.main(context, R.string.players_send_invite, view -> hub.players().inviteToGroup(id, new LinkedHashSet<>(chosen)));
+            Button more = Look.main(context, R.string.players_send_invite, view -> {
+                hub.players().inviteToGroup(id, new LinkedHashSet<>(chosen));
+                players.leave(this);
+            });
             more.setEnabled(false);
             if (candidates(group, () -> more.setEnabled(!chosen.isEmpty()))) {
                 column.addView(more, Look.above(context, 8));

@@ -60,6 +60,11 @@ final class SettingsPage extends Page {
     }
 
     @Override
+    void lostFocus() {
+        left(); // the app may be closed from here
+    }
+
+    @Override
     void left() {
         String chosen = Protocol.cleanName(name.getText().toString());
         if (hub.enabled() && !chosen.isEmpty() && !chosen.equals(hub.name())) {

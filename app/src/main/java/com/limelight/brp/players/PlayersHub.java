@@ -412,6 +412,11 @@ public final class PlayersHub implements Players.Window {
         each(listener -> listener.past(words));
     }
 
+    /** A headset came or went: the pages offer what there is. */
+    void outputsChanged() {
+        each(Listener::overviewChanged);
+    }
+
     private static String key(String device, String kind) {
         return kind + ":" + device;
     }
