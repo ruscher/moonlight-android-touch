@@ -16,6 +16,7 @@ Unit tests (JUnit 4, no Android runtime):
 | `QualityAndGestureTest` | presets, preset recognition, lower-quality step, Mbps text, quality in words, compact line, pull gesture (tap, long pull, flick, slow pull, sideways) |
 | `TextChunkerTest` | 32-byte packets without split characters, emoji/control characters left out, 2000-char limit |
 | `BrpAppKindTest` | entry recognition (from brp/modern-ui) |
+| `ProtocolTest`, `CallsTest`, `SpeechTest` | Players: the shared vectors, who is in a call, who speaks ([12](12-players.md)) |
 
 Lint: no errors (one real `NewApi` error found and fixed during development:
 IME insets on API < 30).

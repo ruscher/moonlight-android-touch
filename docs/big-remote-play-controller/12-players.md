@@ -1,0 +1,85 @@
+# 12 — Players: conversations, calls and screens
+
+**Players** lets the people of a game write, call and show a screen to each other,
+between this app and Big Remote Play on Linux or between two phones, with or without a
+stream.
+
+The contract is **version 1** and has one description, in the desktop repository:
+[02 — Arquitetura e protocolo](https://github.com/ruscher/big-remote-play/blob/main/docs/comunicacao/02-arquitetura-e-protocolo.md)
+(Portuguese). Both programs run the same vectors; here they are
+`app/src/test/resources/players-protocol.json`, a copy of the desktop's
+`tests/fixtures/players-protocol.json`. A change starts there and is copied here.
+
+## Where it is
+
+| Part | Class in `com.limelight.brp.players` |
+| --- | --- |
+| Contract, TLS identity, connections | `Protocol`, `Identity`, `Link`, `Contact` |
+| Players, messages, queue | `Store`, `Chat` |
+| Who is in the call | `CallHost`, `CallClient` |
+| Voice, camera, screen | `RtcMedia` (org.webrtc), `CallAudio` |
+| One session per process | `PlayersHub`, over `Players` |
+| Foreground service and notices | `PlayersCallService`, `PlayersNotices` |
+| Pages, shared by both places | `PlayersView` and the `*Page` classes |
+| Over a stream | `StreamPlayers`, opened from `StreamControlCenter` |
+
+`Game` only owns the picture of the panel. The session, the call and its service live
+outside it, so ending the stream keeps the call and ending the call keeps the stream.
+
+## Rules that are easy to break
+
+- Text, Enter and gestures of the panel never reach the computer. Opening it releases
+  what is pressed in the game.
+- `PlayersActivity` is not exported: answering a call comes in its intent. Only the
+  alias for `brpplayers://invite/…` is, and it only fills the invitation in.
+- The screen consent is asked every time (`PlayersConsentActivity`). Its result is used
+  once, the service is in the foreground with `mediaProjection` first, and the callback
+  is registered before the virtual display exists.
+- Each foreground service type is declared only while its device is in use.
+- A ringing call is posted once: posting it again makes Android 16 drop its heads-up.
+  Messages have their own notification group, or a call is silenced with them.
+- The device key is in the Android Keystore; history is in `getNoBackupFilesDir()`.
+- org.webrtc is loaded at the first call.
+
+## Permissions
+
+| Permission | Asked when |
+| --- | --- |
+| Microphone | the person calls or answers with voice |
+| Camera | the person turns the camera on or reads a QR code |
+| Notifications (13+) | Players is turned on |
+| Screen | each time, by Android itself |
+
+Refusing one keeps everything else. There is no overlay permission.
+
+## Limits
+
+- Android 8 or newer. On older versions the page says so and the rest works.
+- No push service: with the app closed, calls arrive only with **Stay reachable behind
+  other apps**, and Android can delay them while the phone rests.
+- On a locked phone a call is a notification, not a full-screen page.
+- The sound of the phone is not sent with its screen.
+- A real stream with a call on a physical phone was not tested; see below.
+
+## Tests
+
+```sh
+./gradlew :app:testNonRootDebugUnitTest :app:lintNonRootDebug :app:assembleNonRootDebug
+./gradlew :app:connectedNonRootDebugAndroidTest   # emulator or test phone, Android 8+
+```
+
+The device tests use a second identity in the same phone (`LabPhone`) and a stand-in for
+the stream (`StandInStream`), so they need no computer. `tests/players_android_lab.py`
+of the desktop repository runs a whole conversation and call between the two programs.
+
+The full matrix, with what was measured, is in the desktop repository:
+[07 — Testes e desempenho](https://github.com/ruscher/big-remote-play/blob/main/docs/comunicacao/07-testes-e-desempenho.md).
+
+### On a real phone (not yet run)
+
+- [ ] Read an invitation's QR code with the camera.
+- [ ] A call during a real stream: the game keeps its frame rate, the quick mute works.
+- [ ] A phone call arrives during a call: the microphone closes and comes back.
+- [ ] Bluetooth headset: voices move to it and back.
+- [ ] Screen off, then a call with **Stay reachable** on.
+- [ ] TalkBack through an invitation, a message and a call.

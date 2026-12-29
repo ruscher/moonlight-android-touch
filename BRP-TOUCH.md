@@ -20,6 +20,13 @@ Remote Play user (how to connect, pairing hint, recognisable Desktop / Monitor /
 Steam entries) and has an About entry. Streaming is untouched. Details, palette
 and the manual test checklist: [BRP-UI.md](BRP-UI.md).
 
+## Players
+
+**Players**, on the first screen and in the stream's Control Center, writes, calls and
+shows screens between people, with Big Remote Play on Linux or another phone. It needs
+Android 8. How it is built, its permissions and limits:
+[12 — Players](docs/big-remote-play-controller/12-players.md).
+
 ## What changed for touch (`brp/native-touch`)
 
 - Setting **Send touch to the computer (multi-touch)** (`checkbox_native_touch`,
