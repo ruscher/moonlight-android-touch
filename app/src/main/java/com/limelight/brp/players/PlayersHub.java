@@ -194,8 +194,8 @@ public final class PlayersHub implements Players.Window {
 
     public void setPushToTalk(boolean on) {
         saved.edit().putBoolean("push_to_talk", on).apply();
-        if (call.state == CallView.State.ACTIVE) {
-            players.setMuted(on);
+        if (on && call.state == CallView.State.ACTIVE) {
+            players.setMuted(true); // turned off, the microphone waits for the person to open it
         }
     }
 
@@ -477,6 +477,9 @@ public final class PlayersHub implements Players.Window {
             } else {
                 players.call(conversation, video);
             }
+            if (pushToTalk() || !granted(Manifest.permission.RECORD_AUDIO)) {
+                players.setMuted(true);
+            }
         });
     }
 
@@ -617,13 +620,8 @@ public final class PlayersHub implements Players.Window {
         CallView before = call;
         call = view;
         audio.follow(view);
-        if (view.state == CallView.State.ACTIVE && before.state != CallView.State.ACTIVE) {
-            if (!view.muted && (pushToTalk() || !granted(Manifest.permission.RECORD_AUDIO))) {
-                players.setMuted(true);
-            }
-            if (view.video && before.state == CallView.State.CALLING) {
-                setCamera(true); // who called with the camera chose it; who answers turns on their own
-            }
+        if (view.state == CallView.State.ACTIVE && before.state == CallView.State.CALLING && view.video) {
+            setCamera(true); // who called with the camera chose it; who answers turns on their own
         }
         if (view.state == CallView.State.IDLE) {
             screenConsent = null;
