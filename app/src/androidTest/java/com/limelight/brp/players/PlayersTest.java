@@ -92,6 +92,32 @@ public class PlayersTest {
     }
 
     @Test
+    public void aLongAbsenceLosesAndReordersNothing() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        int port = bia.overview.port();
+        bia.stop();
+        until("she is away", () -> !ana.online(bia.id()));
+        List<String> said = new ArrayList<>();
+        for (int i = 1; i < Store.MAX_QUEUED; i++) {
+            said.add("message " + i);
+            ana.players.write(bia.id(), "message " + i, "");
+        }
+        Device back = new Device("Bia", port);
+        devices.add(back);
+        back.start();
+        until("she is back", 30, () -> ana.online(bia.id()));
+        ana.players.write(bia.id(), "and one more", "");
+        said.add("and one more");
+        until("everything arrives", 60, () -> back.arrived.size() >= said.size());
+        List<String> arrived = new ArrayList<>();
+        for (ChatMessage message : back.arrived) {
+            arrived.add(message.text());
+        }
+        assertEquals(said, arrived);
+    }
+
+    @Test
     public void aRemovedPlayerIsShutOut() {
         Device ana = device("Ana"), bia = device("Bia");
         ana.befriend(bia);

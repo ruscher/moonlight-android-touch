@@ -64,7 +64,7 @@ final class Link {
     private static final int GOODBYE_MS = 3000;
     private static final int MAX_PENDING_WRITE = 1024 * 1024;
     private static final int MAX_STRANGERS = 16;
-    /** A burst of WebRTC candidates is ordinary; a steady flood is not. */
+    /** A burst of WebRTC candidates or late messages is ordinary; a steady flood is read no faster than this. */
     private static final int RATE_PER_SECOND = 40;
     private static final int RATE_BURST = 400;
 
@@ -633,7 +633,7 @@ final class Link {
                     allowance = Math.min(RATE_BURST, allowance + (at - last) * RATE_PER_SECOND / 1000.0) - 1;
                     last = at;
                     if (allowance < 0) {
-                        throw new Protocol.Refused("too many messages");
+                        Thread.sleep((long) (-allowance * 1000 / RATE_PER_SECOND));
                     }
                     String type = message == null ? "" : message.optString("t");
                     if (type.equals("bye")) {
@@ -652,7 +652,7 @@ final class Link {
                         }
                     });
                 }
-            } catch (IOException e) {
+            } catch (IOException | InterruptedException e) {
                 reason = "lost";
             } catch (Protocol.Refused e) {
                 LimeLog.warning("Players: connection closed: " + e.getMessage());

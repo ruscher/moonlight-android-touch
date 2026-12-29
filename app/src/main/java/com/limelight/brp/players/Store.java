@@ -149,6 +149,7 @@ final class Store implements AutoCloseable {
             forgetConversation(device);
             db.execSQL("DELETE FROM outbox WHERE device=?", new Object[]{device});
         });
+        emptyLog();
     }
 
     // Groups
@@ -196,6 +197,7 @@ final class Store implements AutoCloseable {
 
     void removeGroup(String group) {
         together(() -> forgetGroup(group));
+        emptyLog();
     }
 
     private void forgetGroup(String group) {
@@ -294,8 +296,8 @@ final class Store implements AutoCloseable {
 
     // Delivery
 
-    List<ChatMessage> queued(String device) {
-        return messages("SELECT m.* FROM messages m JOIN outbox o ON o.seq=m.seq WHERE o.device=? ORDER BY m.seq", device);
+    List<ChatMessage> queued(String device, long after, int limit) {
+        return messages("SELECT m.* FROM messages m JOIN outbox o ON o.seq=m.seq WHERE o.device=? AND o.seq>? ORDER BY o.seq LIMIT ?", device, Long.toString(after), Integer.toString(limit));
     }
 
     private long count(String query, String... arguments) {
@@ -345,6 +347,11 @@ final class Store implements AutoCloseable {
 
     void clear(String conversation) {
         db.execSQL("DELETE FROM messages WHERE conversation=?", new Object[]{conversation});
+        emptyLog();
+    }
+
+    /** What was deleted would stay readable in the write-ahead log until SQLite reuses it. */
+    private void emptyLog() {
         read("PRAGMA wal_checkpoint(TRUNCATE)");
     }
 

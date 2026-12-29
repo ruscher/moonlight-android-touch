@@ -3,7 +3,6 @@ package com.limelight.brp.players;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,7 +22,8 @@ import java.util.Set;
  */
 final class Chat {
     private static final long CLOCK_TOLERANCE_MS = 2 * 60 * 1000;
-    private static final int MAX_PER_MINUTE = 120;
+    /** Of what waited for a device, sent at once; the next follows when it confirmed the last. */
+    private static final int BATCH = 50;
     private static final int MAX_GROUPS = 200;
 
     interface Post {
@@ -49,7 +49,8 @@ final class Chat {
     private final Post post;
     private final Listener listener;
     private final Clock clock;
-    private final Map<String, ArrayDeque<Long>> recent = new HashMap<>();
+    /** Device to the message whose confirmation brings the next batch. */
+    private final Map<String, ChatMessage> backlog = new HashMap<>();
     /** Group and device asked since this program started. */
     private final Set<String> invitations = new HashSet<>();
 
@@ -118,7 +119,7 @@ final class Chat {
             return false;
         }
         for (String device : recipients) {
-            deliver(device, message);
+            deliverInTurn(device, message);
         }
         listener.conversationChanged(conversation);
         return true;
@@ -138,6 +139,13 @@ final class Chat {
             deliver(device, message.withState(Store.WAITING));
         }
         listener.conversationChanged(message.conversation());
+    }
+
+    /** Sends a new message now, or with what still waits before it. */
+    private void deliverInTurn(String device, ChatMessage message) {
+        if (!backlog.containsKey(device)) {
+            deliver(device, message);
+        }
     }
 
     private void deliver(String device, ChatMessage message) {
@@ -175,9 +183,23 @@ final class Chat {
                 post.send(device, Protocol.of("group.join", "id", group.id()));
             }
         }
-        for (ChatMessage message : store.queued(device)) {
+        deliverQueued(device, 0);
+    }
+
+    private void deliverQueued(String device, long after) {
+        List<ChatMessage> batch = store.queued(device, after, BATCH);
+        if (batch.size() == BATCH) {
+            backlog.put(device, batch.get(BATCH - 1));
+        } else {
+            backlog.remove(device);
+        }
+        Set<String> conversations = new HashSet<>();
+        for (ChatMessage message : batch) {
             deliver(device, message);
-            listener.conversationChanged(message.conversation());
+            conversations.add(message.conversation());
+        }
+        for (String conversation : conversations) {
+            listener.conversationChanged(conversation);
         }
     }
 
@@ -190,12 +212,14 @@ final class Chat {
                 JSONArray ids = message.optJSONArray("ids");
                 for (int i = 0; i < ids.length(); i++) {
                     settled(device, ids.optString(i), Store.DELIVERED);
+                    goOn(device, ids.optString(i));
                 }
             }
             case "msg.no" -> {
                 for (String conversation : settled(device, message.optString("id"), Store.FAILED)) {
                     ended(device, conversation);
                 }
+                goOn(device, message.optString("id"));
             }
             case "group.invite" -> invited(device, message);
             case "group" -> groupChanged(device, message);
@@ -239,17 +263,11 @@ final class Chat {
         return conversations;
     }
 
-    private boolean tooFast(String device) {
-        long now = clock.now();
-        ArrayDeque<Long> times = recent.computeIfAbsent(device, key -> new ArrayDeque<>());
-        while (!times.isEmpty() && now - times.peekFirst() >= 60_000) {
-            times.removeFirst();
+    private void goOn(String device, String answered) {
+        ChatMessage last = backlog.get(device);
+        if (last != null && last.id().equals(answered)) {
+            deliverQueued(device, last.seq());
         }
-        if (times.size() >= MAX_PER_MINUTE) {
-            return true;
-        }
-        times.addLast(now);
-        return false;
     }
 
     private void accept(String device, String id) {
@@ -282,9 +300,6 @@ final class Chat {
             accept(device, id);
             return;
         }
-        if (tooFast(device)) {
-            return; // not acknowledged: it comes again later
-        }
         long now = clock.now();
         long at = message.optLong("at") <= now + CLOCK_TOLERANCE_MS ? message.optLong("at") : now;
         String text = Protocol.cleanText(message.optString("text"));
@@ -295,7 +310,7 @@ final class Chat {
             return;
         }
         for (String other : others) {
-            deliver(other, stored);
+            deliverInTurn(other, stored);
         }
         listener.conversationChanged(conversation);
         listener.arrived(stored);
