@@ -30,6 +30,8 @@ final class Device implements Players.Window {
     final List<ChatMessage> arrived = new CopyOnWriteArrayList<>();
     final List<PairRequest> asked = new CopyOnWriteArrayList<>();
     final List<String> codes = new CopyOnWriteArrayList<>();
+    /** What was open here and closed by itself. */
+    final List<String> ended = new CopyOnWriteArrayList<>();
     final Map<String, Picture> pictures = new HashMap<>();
     volatile Overview overview = Overview.empty(Overview.State.OFF, "");
     volatile CallView call = new CallView();
@@ -202,6 +204,7 @@ final class Device implements Players.Window {
 
     @Override
     public void sourceEnded(String kind, String reason) {
+        ended.add(kind);
     }
 
     @Override

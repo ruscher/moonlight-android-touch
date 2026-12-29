@@ -6,7 +6,10 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.SystemClock;
 
@@ -159,6 +162,57 @@ public class PlayersTest {
         until("it opens", () -> recorders() == 1);
         bia.players.setMuted(true);
         until("it closes", () -> recorders() == 0);
+    }
+
+    /** Newer versions let two recorders share the microphone, so there it cannot be taken. */
+    @Test
+    public void aTakenMicrophoneCanBeTriedAgain() {
+        assumeTrue(Build.VERSION.SDK_INT < 29);
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        AudioRecord other = new AudioRecord(MediaRecorder.AudioSource.MIC, 8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 8000);
+        other.startRecording();
+        try {
+            ana.players.call(bia.id(), false);
+            until("it rings", () -> bia.call.state == State.RINGING);
+            bia.players.acceptCall(false);
+            until("they are connected", 30, () -> ana.connected(bia.id()) && bia.connected(ana.id()));
+            until("she goes on without it", () -> ana.call.muted);
+            ana.players.setMuted(false);
+            until("it fails again", () -> ana.ended.size() == 2);
+            assertTrue(ana.call.muted);
+        } finally {
+            other.release();
+        }
+        ana.players.setMuted(false);
+        until("it opens", () -> recorders() == 1);
+        assertEquals(State.ACTIVE, ana.call.state);
+    }
+
+    @Test
+    public void oneLeavesAndTheOthersGoOnTalking() {
+        assumeTrue("three microphones in one phone", Build.VERSION.SDK_INT >= 29);
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        ana.befriend(bia);
+        ana.befriend(caio);
+        ana.players.createGroup("Friday", List.of(bia.id(), caio.id()));
+        for (Device guest : List.of(bia, caio)) {
+            until("the invitation arrives", () -> guest.overview.groups().size() == 1);
+            guest.players.answerGroup(guest.overview.groups().get(0).id(), true);
+        }
+        String group = ana.overview.groups().get(0).id();
+        until("everyone is in", () -> bia.overview.group(group).members().size() == 3 && caio.overview.group(group).members().size() == 3);
+        ana.players.callGroup(group, false);
+        for (Device guest : List.of(bia, caio)) {
+            until("it rings", () -> guest.call.state == State.RINGING);
+            guest.players.acceptCall(true);
+        }
+        until("they are connected", 30, () -> ana.connected(bia.id()) && ana.connected(caio.id()) && bia.connected(caio.id()));
+        until("each one records", () -> recorders() == 3);
+        caio.players.leaveCall();
+        until("he is out", () -> ana.call.joinedCount() == 2 && bia.call.joinedCount() == 2);
+        until("two go on", () -> recorders() == 2);
+        assertTrue(ana.connected(bia.id()) && bia.connected(ana.id()));
     }
 
     private static int recorders() {

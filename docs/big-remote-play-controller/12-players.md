@@ -40,9 +40,11 @@ outside it, so ending the stream keeps the call and ending the call keeps the st
   Messages have their own notification group, or a call is silenced with them.
 - The device key is in the Android Keystore; history is in `getNoBackupFilesDir()`.
 - org.webrtc is loaded at the first call.
-- A muted microphone is closed, not only silent. `RtcMedia` opens it itself and tells
-  the voice line not to send: org.webrtc records for a line that has no track, and ends
-  the process when the microphone fails to open twice.
+- A muted microphone is closed, not only silent: org.webrtc records for a line that has
+  no track, so `RtcMedia` also tells the line not to send.
+- A microphone that fails to open leaves a mark in org.webrtc that ends the process at the
+  next attempt. `RtcMedia.forgetStart` clears it in a private field of version 150: after
+  updating the library, run the device tests on Android 8.
 
 ## Permissions
 
@@ -73,7 +75,8 @@ Refusing one keeps everything else. There is no overlay permission.
 ./gradlew :app:connectedNonRootDebugAndroidTest   # emulator or test phone, Android 8+
 ```
 
-They pass on emulators with Android 8 and 16; the part over a stream needs Android 10.
+They pass on emulators with Android 8 and 16; the parts with
+three people and over a stream need Android 10.
 On Android 5 the app opens and Players explains what it needs.
 
 The device tests use a second identity in the same phone (`LabPhone`) and a stand-in for

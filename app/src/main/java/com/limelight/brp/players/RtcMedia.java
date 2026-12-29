@@ -45,6 +45,7 @@ import org.webrtc.VideoSource;
 import org.webrtc.VideoTrack;
 import org.webrtc.audio.JavaAudioDeviceModule;
 
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The sound and pictures of a call, with WebRTC.
@@ -100,7 +102,7 @@ final class RtcMedia implements Media {
     private AudioSource voiceSource;
     private AudioTrack voice;
     private Speech ownSpeech;
-    private boolean microphone, recording;
+    private boolean microphone;
     private Source camera, screen;
     private Set<String> viewers = Set.of();
     private boolean backCamera;
@@ -136,6 +138,7 @@ final class RtcMedia implements Media {
 
                     @Override
                     public void onWebRtcAudioRecordStartError(JavaAudioDeviceModule.AudioRecordStartErrorCode code, String message) {
+                        forgetStart();
                         failed(message);
                     }
 
@@ -158,6 +161,21 @@ final class RtcMedia implements Media {
                 .createPeerConnectionFactory();
         voiceSource = factory.createAudioSource(new MediaConstraints());
         voice = factory.createAudioTrack("voice", voiceSource);
+    }
+
+    /**
+     * WebRTC remembers a start that failed as one that is still on, and takes the next one, for
+     * another person or when the microphone is turned on again, as a mistake that ends the process.
+     */
+    private void forgetStart() {
+        Object recorder = sound.audioInput;
+        try {
+            Field started = recorder.getClass().getDeclaredField("nativeCalledStartRecording");
+            started.setAccessible(true);
+            ((AtomicBoolean) started.get(recorder)).set(false);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("this version of WebRTC keeps its microphone in another way", e);
+        }
     }
 
     @Override
@@ -222,7 +240,6 @@ final class RtcMedia implements Media {
         removePeer(id);
         Peer peer = new Peer(id, gen);
         peers.put(id, peer);
-        record();
         PeerConnection.RTCConfiguration configuration = new PeerConnection.RTCConfiguration(List.of());
         configuration.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
         configuration.bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE;
@@ -256,7 +273,6 @@ final class RtcMedia implements Media {
         Peer peer = peers.remove(id);
         if (peer != null) {
             peer.close();
-            record();
         }
     }
 
@@ -557,29 +573,9 @@ final class RtcMedia implements Media {
             return;
         }
         microphone = on;
-        record();
         sendToAll();
         if (!on) {
             ownSpeech.stop();
-        }
-    }
-
-    /**
-     * Records while the microphone is on and somebody is there to hear it. WebRTC would open the
-     * microphone by itself, but when that fails its next attempt ends the whole app; one that is
-     * already open here cannot fail there.
-     */
-    private void record() {
-        boolean wanted = microphone && !peers.isEmpty();
-        if (wanted == recording) {
-            return;
-        }
-        recording = wanted && sound.requestStartRecording();
-        if (!recording) {
-            sound.requestStopRecording();
-        }
-        if (wanted && !recording) {
-            microphoneFailed();
         }
     }
 
