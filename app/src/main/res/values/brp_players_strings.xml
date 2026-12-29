@@ -126,6 +126,7 @@
     <string name="players_recent">Recent conversations</string>
     <string name="players_control_center_note">Conversations open beside the game. Tap the game to return to it. Nothing you type there reaches the computer.</string>
     <string name="players_reconnecting">Connection lost. Trying again…</string>
+    <string name="players_unreachable">No direct connection. You both need to be on the same network or VPN.</string>
     <string name="players_waiting_for_others">Waiting for others</string>
     <string name="players_mute">Mute</string>
     <string name="players_unmute">Unmute</string>

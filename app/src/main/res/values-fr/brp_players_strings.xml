@@ -125,6 +125,7 @@
     <string name="players_recent">Conversations récentes</string>
     <string name="players_control_center_note">Les conversations s’ouvrent à côté du jeu. Touchez le jeu pour y revenir. Rien de ce que vous y écrivez n’atteint l’ordinateur.</string>
     <string name="players_reconnecting">Connexion perdue. Nouvel essai…</string>
+    <string name="players_unreachable">Pas de connexion directe. Vous devez être tous les deux sur le même réseau ou VPN.</string>
     <string name="players_waiting_for_others">En attente des autres</string>
     <string name="players_mute">Couper le micro</string>
     <string name="players_unmute">Activer le micro</string>

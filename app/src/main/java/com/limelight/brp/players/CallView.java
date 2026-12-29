@@ -6,7 +6,8 @@ import java.util.List;
 public final class CallView {
     public enum State {IDLE, CALLING, RINGING, ACTIVE}
 
-    public enum LinkState {CONNECTING, CONNECTED, FAILED}
+    /** {@code UNREACHABLE}: failed, and never was connected. */
+    public enum LinkState {CONNECTING, CONNECTED, FAILED, UNREACHABLE}
 
     public record Member(String id, String name, String device, long rank, boolean joined, boolean muted, boolean camera, boolean away, LinkState link) {
     }

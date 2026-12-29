@@ -125,6 +125,7 @@
     <string name="players_recent">Letzte Unterhaltungen</string>
     <string name="players_control_center_note">Unterhaltungen öffnen sich neben dem Spiel. Tippe auf das Spiel, um zurückzukehren. Nichts, was du dort schreibst, erreicht den Computer.</string>
     <string name="players_reconnecting">Verbindung verloren. Neuer Versuch…</string>
+    <string name="players_unreachable">Keine direkte Verbindung. Beide müssen im selben Netzwerk oder VPN sein.</string>
     <string name="players_waiting_for_others">Warten auf andere</string>
     <string name="players_mute">Stummschalten</string>
     <string name="players_unmute">Mikrofon einschalten</string>

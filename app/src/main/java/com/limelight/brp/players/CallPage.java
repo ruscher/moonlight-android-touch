@@ -268,6 +268,7 @@ final class CallPage extends Page {
             boolean speaking = hub.speaking().contains(member.id()) && !member.muted();
             int words = !member.joined() ? R.string.players_ringing
                     : member.away() || member.link() == CallView.LinkState.FAILED ? R.string.players_reconnecting
+                    : member.link() == CallView.LinkState.UNREACHABLE ? R.string.players_unreachable
                     : member.link() != CallView.LinkState.CONNECTED ? R.string.players_connecting
                     : member.muted() ? R.string.players_muted
                     : speaking ? R.string.players_speaking : R.string.players_microphone_on;

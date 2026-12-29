@@ -52,7 +52,7 @@ public class CallsTest {
     /** Peers that exchanged an offer and an answer are connected. */
     private final class FakeMedia implements Media {
         CallClient client;
-        boolean began, microphone, camera, stopped;
+        boolean began, microphone, camera, stopped, silent;
         final Map<String, Long> peers = new HashMap<>();
         Set<String> viewers = Set.of();
 
@@ -83,6 +83,9 @@ public class CallsTest {
         @Override
         public void signal(String peer, String kind, long gen, JSONObject body) {
             peers.put(peer, gen);
+            if (silent) {
+                return;
+            }
             if (kind.equals("offer")) {
                 client.mediaSignal(peer, "answer", gen, new JSONObject());
             }
@@ -308,6 +311,23 @@ public class CallsTest {
             assertEquals(gen + 1, (long) ana.media.peers.get(bia.id));
             assertEquals(gen + 1, (long) bia.media.peers.get(ana.id));
         }
+    }
+
+    @Test
+    public void aSilentConnectionIsReportedAndTriedAgain() {
+        ana.media.silent = bia.media.silent = true;
+        talk(ana, bia);
+        assertEquals(LinkState.CONNECTING, ana.view.members.get(0).link());
+        clock.pass(21);
+        assertEquals(LinkState.UNREACHABLE, ana.view.members.get(0).link());
+        assertEquals(LinkState.UNREACHABLE, bia.view.members.get(0).link());
+        ana.media.silent = bia.media.silent = false;
+        clock.pass(3);
+        run();
+        assertTrue(ana.connected(1) && bia.connected(1));
+        clock.pass(60);
+        run();
+        assertTrue(ana.connected(1) && bia.connected(1));
     }
 
     @Test

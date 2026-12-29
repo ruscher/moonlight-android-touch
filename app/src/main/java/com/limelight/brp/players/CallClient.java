@@ -17,6 +17,7 @@ import java.util.Set;
 /** This person's part in at most one call. */
 final class CallClient {
     private static final double RETRY_SECONDS = 2;
+    private static final double CONNECT_SECONDS = 20;
     private static final int LONGEST_RING = 120;
 
     interface Listener {
@@ -27,10 +28,18 @@ final class CallClient {
         final boolean offer;
         long gen = 1;
         LinkState link = LinkState.CONNECTING;
-        Schedule.Timer timer;
+        boolean reached;
+        private Schedule.Timer timer;
 
         Peer(boolean offer) {
             this.offer = offer;
+        }
+
+        void nextStep(Schedule.Timer next) {
+            if (timer != null) {
+                timer.cancel();
+            }
+            timer = next;
         }
     }
 
@@ -291,6 +300,7 @@ final class CallClient {
             if (!peers.containsKey(id) && view.state == State.ACTIVE) {
                 Peer peer = new Peer(Protocol.offers(Protocol.RANK, me, member.optLong("rank"), id));
                 peers.put(id, peer);
+                awaitLink(id, peer);
                 media.addPeer(id, peer.offer, 1);
             }
         }
@@ -317,10 +327,7 @@ final class CallClient {
     }
 
     private void dropPeer(String id) {
-        Peer peer = peers.remove(id);
-        if (peer.timer != null) {
-            peer.timer.cancel();
-        }
+        peers.remove(id).nextStep(null);
         asked.remove(id);
         media.removePeer(id);
     }
@@ -348,8 +355,9 @@ final class CallClient {
                 }
             }
             default -> {
-                if (kind.equals("offer")) {
-                    peer.gen = Math.max(peer.gen, gen);
+                if (kind.equals("offer") && gen > peer.gen) {
+                    peer.gen = gen;
+                    awaitLink(id, peer);
                 }
                 media.signal(id, kind, gen, body);
             }
@@ -384,23 +392,35 @@ final class CallClient {
     /** The direct connection to {@code id} changed; a failed one is made anew, not patched. */
     void peerLink(String id, long gen, LinkState link) {
         Peer peer = peers.get(id);
-        if (peer == null || gen != peer.gen || link == peer.link) {
+        LinkState now = peer != null && link == LinkState.FAILED && !peer.reached ? LinkState.UNREACHABLE : link;
+        if (peer == null || gen != peer.gen || now == peer.link) {
             return;
         }
-        peer.link = link;
-        if (link == LinkState.CONNECTED && id.equals(view.presenter) && view.watching) {
-            toPeer(id, "watch", Protocol.object("on", true), 0);
+        switch (now) {
+            case CONNECTING -> awaitLink(id, peer);
+            case CONNECTED -> {
+                peer.nextStep(null);
+                peer.reached = true;
+                if (id.equals(view.presenter) && view.watching) {
+                    toPeer(id, "watch", Protocol.object("on", true), 0);
+                }
+            }
+            default -> peer.nextStep(schedule.later(RETRY_SECONDS, () -> renew(id)));
         }
-        if (link == LinkState.FAILED && peer.timer == null) {
-            peer.timer = schedule.later(RETRY_SECONDS, () -> renew(id));
-        }
+        peer.link = now;
         List<CallView.Member> members = new ArrayList<>();
         for (CallView.Member member : view.members) {
             members.add(!member.id().equals(id) ? member : new CallView.Member(id, member.name(), member.device(), member.rank(), member.joined(),
-                    member.muted(), member.camera(), member.away(), link));
+                    member.muted(), member.camera(), member.away(), now));
         }
         view.members = members;
         show();
+    }
+
+    /** A connection that says nothing for too long counts as failed: a lost signal leaves both sides waiting. */
+    private void awaitLink(String id, Peer peer) {
+        peer.link = LinkState.CONNECTING;
+        peer.nextStep(schedule.later(CONNECT_SECONDS, () -> peerLink(id, peer.gen, LinkState.FAILED)));
     }
 
     private void renew(String id) {
@@ -408,18 +428,17 @@ final class CallClient {
         if (peer == null) {
             return;
         }
-        peer.timer = null;
         if (peer.offer) {
             offerAgain(id, peer);
         } else {
             toPeer(id, "renew", new JSONObject(), peer.gen);
-            peer.link = LinkState.CONNECTING; // asked again if that signal was lost too
+            awaitLink(id, peer);
         }
     }
 
     private void offerAgain(String id, Peer peer) {
         peer.gen++;
-        peer.link = LinkState.CONNECTING;
+        awaitLink(id, peer);
         media.removePeer(id);
         media.addPeer(id, true, peer.gen);
     }
