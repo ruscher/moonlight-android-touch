@@ -236,8 +236,22 @@ final class ConversationPage extends Page {
         hub.players().read(conversation, 0, limit, found -> {
             reading = false;
             all = found.size() < limit;
+            tellNew(found);
             messages.show(found);
         });
+    }
+
+    /** A screen reader says what arrived while the conversation is open. */
+    private void tellNew(List<ChatMessage> found) {
+        if (messages.shown == null || !list.isShown()) {
+            return;
+        }
+        long known = messages.shown.isEmpty() ? 0 : messages.shown.get(messages.shown.size() - 1).seq();
+        for (ChatMessage message : found) {
+            if (message.seq() > known && !message.author().isEmpty()) {
+                list.announceForAccessibility(context.getString(R.string.players_said, message.authorName(), message.text()));
+            }
+        }
     }
 
     private void typed() {

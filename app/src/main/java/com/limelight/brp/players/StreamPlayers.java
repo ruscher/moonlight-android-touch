@@ -105,7 +105,6 @@ public final class StreamPlayers implements PlayersHub.Listener, PlayersView.Hos
         caller = Look.text(dark, "", 16, R.color.brp_text);
         caller.setTypeface(Typeface.DEFAULT_BOLD);
         caller.setMaxWidth(Look.dp(dark, 200));
-        caller.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE);
         banner.addView(caller);
         for (Button button : new Button[]{
                 Look.danger(dark, R.string.players_decline, view -> hub.players().declineCall()),
@@ -228,12 +227,14 @@ public final class StreamPlayers implements PlayersHub.Listener, PlayersView.Hos
         boolean ringing = call.state == CallView.State.RINGING, active = call.state == CallView.State.ACTIVE;
         boolean here = visible && !open;
         boolean ringsNow = here && ringing;
-        if (ringsNow && banner.getVisibility() != View.VISIBLE) {
-            banner.bringToFront();
-            banner.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        }
+        boolean appears = ringsNow && banner.getVisibility() != View.VISIBLE;
         caller.setText(ringing ? dark.getString(R.string.players_calls_you, call.withName) : "");
         banner.setVisibility(ringsNow ? View.VISIBLE : View.GONE);
+        if (appears) {
+            banner.bringToFront();
+            banner.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            banner.announceForAccessibility(caller.getText());
+        }
 
         int unread = hub.overview().unreadCount();
         String text;

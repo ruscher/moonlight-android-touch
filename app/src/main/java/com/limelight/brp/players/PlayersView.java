@@ -89,7 +89,6 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         notice.setBackgroundColor(context.getColor(R.color.brp_chip));
         noticeText = Look.text(context, "", 14, R.color.brp_text);
         noticeText.setPadding(Look.dp(context, 16), Look.dp(context, 10), 0, Look.dp(context, 10));
-        noticeText.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         notice.addView(noticeText, Look.rest());
         notice.addView(Look.icon(context, R.drawable.ic_close, R.string.players_close_notice, view -> closeNotice()));
         notice.setVisibility(GONE);
@@ -422,6 +421,7 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
     public void told(String text) {
         noticeText.setText(text);
         frame();
+        announceForAccessibility(text); // a live region says nothing when its view only now appears
     }
 
     /** The call, while another page is open. */

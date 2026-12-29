@@ -61,7 +61,7 @@ public final class PlayersWords {
             case "elsewhere" -> R.string.players_ended_elsewhere;
             case "removed" -> R.string.players_ended_removed;
             case "full" -> R.string.players_ended_full;
-            case "unknown" -> R.string.players_call_over;
+            case "ended", "unknown" -> R.string.players_call_over;
             case "lost" -> R.string.players_ended_lost;
             default -> 0;
         };

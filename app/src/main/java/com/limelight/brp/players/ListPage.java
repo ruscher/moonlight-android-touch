@@ -45,10 +45,14 @@ final class ListPage extends Page {
     void changed() {
         List<PlayersHub.Asked> requests = new ArrayList<>(hub.requests());
         if (!requests.equals(drawnRequests)) {
+            List<PlayersHub.Asked> before = drawnRequests;
             drawnRequests = requests;
             asked.removeAllViews();
             for (PlayersHub.Asked request : requests) {
                 asked.addView(request(request), Look.above(context, 8));
+                if (!before.contains(request)) {
+                    asked.announceForAccessibility(words(request) + " " + String.join(" ", request.code().split("")));
+                }
             }
         }
         Overview overview = hub.overview();
@@ -86,14 +90,17 @@ final class ListPage extends Page {
         }
     }
 
+    private String words(PlayersHub.Asked asked) {
+        return context.getString(R.string.players_accept_player, asked.request().name(), asked.request().device());
+    }
+
     /** Both screens show the same digits, so that nobody comes in with someone else's invitation. */
     private View request(PlayersHub.Asked asked) {
         LinearLayout card = Look.column(context);
         card.setBackground(Look.card(context));
         int pad = Look.dp(context, 16);
         card.setPadding(pad, pad, pad, pad);
-        TextView who = Look.text(context, context.getString(R.string.players_accept_player, asked.request().name(), asked.request().device()), 16, R.color.brp_text);
-        who.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE);
+        TextView who = Look.text(context, words(asked), 16, R.color.brp_text);
         card.addView(who);
         card.addView(digits(context, asked.code()), Look.above(context, 8));
         LinearLayout buttons = Look.line(context);

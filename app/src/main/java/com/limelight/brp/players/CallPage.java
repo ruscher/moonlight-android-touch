@@ -157,6 +157,10 @@ final class CallPage extends Page {
         }
         show();
         CallView call = hub.call();
+        CallView.Member presenter = call.presenting ? null : call.member(call.presenter);
+        if (presenter != null && !before.presenter.equals(call.presenter)) {
+            theirs.announceForAccessibility(context.getString(R.string.players_is_showing, presenter.name()));
+        }
         if (!before.viewers.containsAll(call.viewers)) {
             mine.announceForAccessibility(audienceNow(call));
         }
@@ -338,7 +342,6 @@ final class CallPage extends Page {
         }
         String words = context.getString(R.string.players_is_showing, presenter.name());
         TextView who = Look.text(context, words, 16, R.color.brp_text);
-        who.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         theirs.addView(who);
         FlowLayout row = new FlowLayout(context);
         if (picture != null) {
