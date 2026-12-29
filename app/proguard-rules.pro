@@ -29,3 +29,6 @@
 
 # WebRTC: its native code calls these by name
 -keep class org.webrtc.** {*;}
+-keep class org.jni_zero.** {*;}
+# Referenced by a loader setter nobody calls; the library ships without it
+-dontwarn org.jni_zero.JniZeroJni
