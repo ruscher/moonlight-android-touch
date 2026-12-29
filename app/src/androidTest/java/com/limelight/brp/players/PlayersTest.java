@@ -126,8 +126,8 @@ public class PlayersTest {
         bia.players.write(ana.id(), "still there?", "");
         bia.players.networkChanged();
         until("it waits", () -> bia.messages(ana.id()).size() == 1);
+        until("she is gone from the list", () -> ana.overview.players().isEmpty());
         assertTrue(ana.arrived.isEmpty());
-        assertTrue(ana.overview.players().isEmpty());
     }
 
     @Test

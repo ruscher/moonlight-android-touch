@@ -327,14 +327,19 @@ final class Link {
 
         private void tried(Dialed result) {
             dialing = false;
-            if (over() || stopped) {
+            String reason = result.reason;
+            boolean over = over();
+            if (stopped || !contacts.containsKey(device) || over && !reason.isEmpty()) {
                 closeQuietly(result.socket);
                 return;
             }
-            String reason = result.reason;
             if (reason.isEmpty()) {
-                dialers.remove(device);
+                // The other device may have come in meanwhile: both sides keep the same one of the two.
+                dialers.remove(device, this);
                 reason = adopt(device, result.socket, result.hello, identity.id);
+                if (over) {
+                    return;
+                }
                 if (reason.isEmpty()) {
                     problems.remove(device);
                     return;
