@@ -5,6 +5,7 @@ import static org.junit.Assume.assumeTrue;
 
 import android.os.Build;
 
+import org.junit.After;
 import org.junit.Test;
 
 import java.net.InetAddress;
@@ -21,13 +22,24 @@ import javax.net.ssl.SSLSocket;
 
 /** Who gets through TLS: every device known here, and nobody in its name. */
 public class IdentityTest {
+    private static final String[] FRIENDS = {"one", "two", "three"};
+
+    @After
+    public void forget() {
+        for (String name : FRIENDS) {
+            Device.forgetKey("brp-test-" + name);
+        }
+        Device.forgetKey("brp-test-me");
+        Device.forgetKey("brp-test-stranger");
+    }
+
     @Test
     public void eachKnownDeviceIsRecognized() throws Exception {
         assumeTrue(Build.VERSION.SDK_INT >= 26);
         Identity me = Identity.load("brp-test-me"), stranger = Identity.load("brp-test-stranger");
         List<Identity> known = new ArrayList<>();
         List<byte[]> certificates = new ArrayList<>();
-        for (String name : new String[]{"one", "two", "three"}) {
+        for (String name : FRIENDS) {
             Identity each = Identity.load("brp-test-" + name);
             known.add(each);
             certificates.add(each.certificate);

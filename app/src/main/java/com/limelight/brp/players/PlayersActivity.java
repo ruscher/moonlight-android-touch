@@ -18,7 +18,7 @@ import com.limelight.utils.UiHelper;
 /** Players in a screen of its own; also where notifications and invitation links arrive. */
 @TargetApi(26)
 public final class PlayersActivity extends Activity implements PlayersView.Host {
-    static final String CONVERSATION = "conversation", ACTION_CALL = "io.github.bigremoteplay.CALL", ACTION_ANSWER = "io.github.bigremoteplay.ANSWER";
+    static final String CONVERSATION = "conversation", INVITATION = "invitation", ACTION_CALL = "io.github.bigremoteplay.CALL", ACTION_ANSWER = "io.github.bigremoteplay.ANSWER";
 
     private PlayersView view;
     private FrameLayout root;
@@ -51,6 +51,9 @@ public final class PlayersActivity extends Activity implements PlayersView.Host 
             handle(getIntent());
         } else {
             view.showConversation(state.getString(CONVERSATION, ""));
+            if (state.getString(INVITATION) != null) {
+                view.showInvitation(state.getString(INVITATION));
+            }
             if (state.getBoolean(ACTION_CALL)) {
                 view.showCall();
             }
@@ -97,6 +100,7 @@ public final class PlayersActivity extends Activity implements PlayersView.Host 
         super.onSaveInstanceState(state);
         if (view != null) {
             state.putString(CONVERSATION, view.conversation());
+            state.putString(INVITATION, view.invitation());
             state.putBoolean(ACTION_CALL, view.showsCall());
         }
     }

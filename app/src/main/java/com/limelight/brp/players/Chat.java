@@ -105,10 +105,10 @@ final class Chat {
 
     // Sending
 
-    /** Stores {@code text} for {@link #send}; null when there is nothing to send or nobody to send it to. */
+    /** Stores {@code text} for {@link #send}; null when it is empty or too long, or nobody is there to have it. */
     ChatMessage write(String conversation, String text, String replyTo) {
         text = Protocol.cleanText(text);
-        if (text.isEmpty() || !mayWrite(conversation)) {
+        if (text.isEmpty() || Protocol.tooLong(text) || !mayWrite(conversation)) {
             return null;
         }
         List<String> wanted = recipients(conversation), recipients = withRoom(wanted);

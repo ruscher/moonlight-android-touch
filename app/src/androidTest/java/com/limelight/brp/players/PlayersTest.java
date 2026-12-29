@@ -1,7 +1,10 @@
 package com.limelight.brp.players;
 
 import static com.limelight.brp.players.Device.until;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -22,8 +25,15 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Two players' sessions on one phone: real keys, TLS, databases and WebRTC. */
 public class PlayersTest {
@@ -92,6 +102,87 @@ public class PlayersTest {
     }
 
     @Test
+    public void anInvitationGivenUpAtOnceAsksNobody() {
+        Device ana = device("Ana"), bia = device("Bia");
+        List<String> done = new CopyOnWriteArrayList<>();
+        bia.players.acceptInvite(ana.invitation(), new Players.Redeemed() {
+            @Override
+            public void waiting(String name, String code) {
+            }
+
+            @Override
+            public void done(String device, String reason) {
+                done.add(device);
+            }
+        });
+        bia.players.cancelInvite();
+        SystemClock.sleep(3000);
+        assertTrue("nobody is asked", ana.asked.isEmpty() && done.isEmpty() && bia.overview.players().isEmpty());
+    }
+
+    @Test
+    public void aSlowStrangerIsNotWaitedFor() throws IOException {
+        Device ana = device("Ana");
+        try (Socket stranger = new Socket(InetAddress.getLoopbackAddress(), ana.overview.port())) {
+            stranger.getOutputStream().write(new byte[]{22, 3, 1, 32, 0}); // a TLS record of 8 KB begins
+            stranger.setSoTimeout(1000);
+            long until = SystemClock.elapsedRealtime() + 15_000;
+            boolean open = true;
+            while (open && SystemClock.elapsedRealtime() < until) {
+                try {
+                    stranger.getOutputStream().write(1);
+                    open = stranger.getInputStream().read() >= 0;
+                } catch (SocketTimeoutException e) {
+                    continue;
+                } catch (IOException e) {
+                    open = false;
+                }
+            }
+            assertFalse("its place is free again", open);
+        }
+    }
+
+    /** Android's own parser follows brackets that its other quotes and its comments hide. */
+    @Test
+    public void hiddenNestingIsRefused() {
+        String deep = "[".repeat(60_000);
+        for (String start : new String[]{"{'\"':", "{//\"\n\"t\":", "{/*\"*/\"t\":", "{#\"\n\"t\":", "{\"t\":[a\",", "{\"t\":"}) {
+            assertThrows(start, Protocol.Refused.class, () -> Protocol.decode((start + deep).getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    @Test
+    public void aDamagedFileIsToldAndKept() throws IOException {
+        Device dora = new Device("Dora");
+        devices.add(dora);
+        dora.forget();
+        byte[] damaged = "not a database ".repeat(1000).getBytes(StandardCharsets.UTF_8);
+        Files.write(dora.file.toPath(), damaged);
+        dora.players.start();
+        until("it is told", () -> dora.overview.state() == Overview.State.DAMAGED);
+        assertArrayEquals(damaged, Files.readAllBytes(dora.file.toPath()));
+    }
+
+    @Test
+    public void aSearchThatNeverBeganCanEnd() {
+        Loop loop = new Loop();
+        new Discovery(InstrumentationRegistry.getInstrumentation().getTargetContext(), loop, "0".repeat(64), 1, (start, address) -> {
+        }).stop();
+        loop.close();
+    }
+
+    @Test
+    public void onlyWhatChangedLooksNew() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        until("her abilities are known", () -> ana.overview.player(bia.id()).canTalk());
+        Overview before = ana.overview;
+        ana.players.setQuiet(bia.id(), true);
+        until("she is quiet", () -> ana.overview.quiet().contains(bia.id()));
+        assertEquals(before.players(), ana.overview.players());
+    }
+
+    @Test
     public void messagesArriveOnceAndWaitForWhoIsAway() {
         Device ana = device("Ana"), bia = device("Bia");
         ana.befriend(bia);
@@ -102,6 +193,11 @@ public class PlayersTest {
         bia.write(ana.id(), "answer", bia.arrived.get(0).id());
         until("the answer arrives", () -> !ana.arrived.isEmpty());
         assertEquals(ana.messages(bia.id()).get(0).id(), ana.arrived.get(0).replyTo());
+
+        List<Boolean> kept = new CopyOnWriteArrayList<>();
+        ana.players.write(bia.id(), "x".repeat(Protocol.MAX_TEXT + 1), "", kept::add);
+        until("too long is told", () -> !kept.isEmpty());
+        assertFalse("and never cut", kept.get(0) || ana.messages(bia.id()).size() > 2);
 
         int port = bia.overview.port();
         bia.stop();

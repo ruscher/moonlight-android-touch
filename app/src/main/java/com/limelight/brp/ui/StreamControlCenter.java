@@ -331,9 +331,25 @@ public class StreamControlCenter {
 
     /** The call or the messages changed. */
     public void onPlayersChanged() {
-        if (open && currentTab == TAB_PLAYERS) {
-            selectTab(TAB_PLAYERS);
+        if (!open || currentTab != TAB_PLAYERS) {
+            return;
         }
+        int at = content.getFocusables(View.FOCUS_FORWARD).indexOf(content.findFocus()), read = scroll.getScrollY();
+        CharSequence label = at >= 0 && content.findFocus() instanceof TextView button ? button.getText() : null;
+        selectTab(TAB_PLAYERS);
+        scroll.scrollTo(0, read);
+        if (label == null) {
+            return;
+        }
+        // A controller stays on the button it was on, which may have another place or another name.
+        java.util.List<View> buttons = content.getFocusables(View.FOCUS_FORWARD);
+        View next = buttons.get(Math.min(at, buttons.size() - 1));
+        for (View each : buttons) {
+            if (label.toString().contentEquals(((TextView) each).getText())) {
+                next = each;
+            }
+        }
+        next.requestFocus();
     }
 
     private void applySafeInsets() {

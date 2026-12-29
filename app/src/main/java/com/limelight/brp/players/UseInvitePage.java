@@ -53,6 +53,10 @@ final class UseInvitePage extends Page implements Players.Redeemed {
         return context.getString(R.string.players_use_invite);
     }
 
+    String link() {
+        return field.getText().toString();
+    }
+
     private void use() {
         String link = field.getText().toString().trim();
         if (link.isEmpty() || asking) {

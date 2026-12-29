@@ -233,9 +233,7 @@ public final class Protocol {
     private static JSONObject parse(byte[] body) throws Refused {
         try {
             String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
-            if (depth(text) > MAX_DEPTH) {
-                throw new Refused("nested too deeply");
-            }
+            checkShape(text);
             JSONTokener tokener = new JSONTokener(text);
             if (tokener.nextValue() instanceof JSONObject message && tokener.nextClean() == 0) {
                 return message;
@@ -246,10 +244,13 @@ public final class Protocol {
         throw new Refused("not a message");
     }
 
-    /** The platform's parser recurses once per level and would run out of stack. */
-    private static int depth(String text) {
-        int depth = 0, deepest = 0;
-        boolean quoted = false;
+    /**
+     * The platform's parser recurses once per level and would run out of stack. It also takes comments,
+     * other quotes and bare words, where the brackets counted here would not be the ones it follows.
+     */
+    private static void checkShape(String text) throws Refused {
+        int depth = 0;
+        boolean quoted = false, word = false;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (quoted) {
@@ -258,15 +259,22 @@ public final class Protocol {
                 } else if (c == '"') {
                     quoted = false;
                 }
-            } else if (c == '"') {
+                continue;
+            }
+            boolean inWord = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '+' || c == '.' || c == 'E';
+            if (c == '"' && !word) {
                 quoted = true;
             } else if (c == '{' || c == '[') {
-                deepest = Math.max(deepest, ++depth);
+                if (++depth > MAX_DEPTH) {
+                    throw new Refused("nested too deeply");
+                }
             } else if (c == '}' || c == ']') {
                 depth--;
+            } else if (!inWord && ",: \t\r\n".indexOf(c) < 0) {
+                throw new Refused("not JSON");
             }
+            word = inWord;
         }
-        return deepest;
     }
 
     /** The version both speak, or 0 when one side is too old for the other. */
@@ -363,7 +371,11 @@ public final class Protocol {
     }
 
     public static String cleanText(String text) {
-        return first(strip(visible(text.replace("\r\n", "\n"))), MAX_TEXT);
+        return strip(visible(text.replace("\r\n", "\n")));
+    }
+
+    static boolean tooLong(String text) {
+        return text.codePointCount(0, text.length()) > MAX_TEXT;
     }
 
     // Addresses: never a name, so that reading one asks no server.

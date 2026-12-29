@@ -26,9 +26,11 @@ final class StartPage extends Page {
                 waiting.setContentDescription(context.getString(R.string.players_starting));
                 column.addView(waiting, Look.small());
             }
-            case FAILED -> {
+            case FAILED, DAMAGED -> {
                 column.addView(Look.heading(context, R.string.players_failed));
-                column.addView(Look.quiet(context, overview.error()));
+                if (state == Overview.State.DAMAGED) {
+                    column.addView(Look.body(context, R.string.players_storage_failed));
+                }
                 column.addView(Look.main(context, R.string.players_try_again, view -> hub.tryAgain()), Look.above(context, 16));
             }
             default -> welcome(column);

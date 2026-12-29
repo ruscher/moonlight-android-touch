@@ -53,11 +53,9 @@ public class StreamPlayersTest {
     public void play() {
         assumeTrue(Build.VERSION.SDK_INT >= 29);
         Device.allow(Manifest.permission.RECORD_AUDIO);
-        instrumentation.runOnMainSync(() -> {
-            hub = PlayersHub.get(instrumentation.getTargetContext());
-            assumeTrue("only where nobody uses Players", !hub.enabled());
-            hub.turnOn("Rafa");
-        });
+        instrumentation.runOnMainSync(() -> hub = PlayersHub.get(instrumentation.getTargetContext()));
+        assumeTrue("only where nobody uses Players", !hub.enabled());
+        instrumentation.runOnMainSync(() -> hub.turnOn("Rafa"));
         friend = new Device("Friend");
         friend.forget();
         friend.start();
@@ -230,6 +228,12 @@ public class StreamPlayersTest {
 
         AudioManager manager = (AudioManager) instrumentation.getContext().getSystemService(Context.AUDIO_SERVICE);
         List<Integer> told = new CopyOnWriteArrayList<>();
+        AudioFocusRequest alarm = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+                .setOnAudioFocusChangeListener(change -> {
+                }, new Handler(Looper.getMainLooper())).build();
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(alarm));
+        until("an alarm closes the microphone", () -> friend.call.members.get(0).muted());
         AudioFocusRequest music = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
                 .setOnAudioFocusChangeListener(told::add, new Handler(Looper.getMainLooper())).build();
@@ -237,14 +241,16 @@ public class StreamPlayersTest {
         try {
             until("the call takes the sound back", () -> !told.isEmpty());
             assertEquals("the music only plays softer", AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, (int) told.get(0));
+            until("the microphone opens again", () -> !friend.call.members.get(0).muted());
             SystemClock.sleep(500);
-            assertFalse("the microphone stays open", friend.call.members.get(0).muted());
+            assertFalse("and stays open", friend.call.members.get(0).muted());
             tap(R.string.players_mute);
             until("the mute is seen", () -> friend.call.members.get(0).muted());
             tap(R.string.players_unmute);
             until("and undone", () -> !friend.call.members.get(0).muted());
         } finally {
             manager.abandonAudioFocusRequest(music);
+            manager.abandonAudioFocusRequest(alarm);
         }
     }
 

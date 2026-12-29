@@ -102,6 +102,7 @@ final class RtcMedia implements Media {
     private AudioSource voiceSource;
     private AudioTrack voice;
     private Speech ownSpeech;
+    private Point captured;
     private boolean microphone;
     private Source camera, screen;
     private Set<String> viewers = Set.of();
@@ -787,8 +788,9 @@ final class RtcMedia implements Media {
     }
 
     private void resize(int width, int height) {
-        if (screen != null) {
-            Point size = fitted(width, height, SCREEN_QUALITY[0].side);
+        Point size = fitted(width, height, SCREEN_QUALITY[0].side);
+        if (screen != null && !size.equals(captured)) { // a display also changes with every new refresh rate
+            captured = size;
             screen.capturer.changeCaptureFormat(size.x, size.y, SCREEN_QUALITY[0].rate);
         }
     }
@@ -806,6 +808,7 @@ final class RtcMedia implements Media {
         screenEvents = new ScreenEvents();
         screen = new Source(new ScreenCapturerAndroid(consent, screenEvents), Picture.SCREEN);
         Point whole = screenSize(), size = fitted(whole.x, whole.y, SCREEN_QUALITY[0].side);
+        captured = size;
         screen.capturer.startCapture(size.x, size.y, SCREEN_QUALITY[0].rate);
         screen.adapt(quality(SCREEN));
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

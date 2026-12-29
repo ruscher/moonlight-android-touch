@@ -8,6 +8,7 @@ import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.SystemClock;
 
 import com.limelight.LimeLog;
 import com.limelight.brp.players.CallView.LinkState;
@@ -101,7 +102,7 @@ public final class Players {
 
     private static final class Invitation {
         final String secret;
-        final long until = System.nanoTime() + INVITE_SECONDS * 1_000_000_000L;
+        final long until = SystemClock.elapsedRealtime() + INVITE_SECONDS * 1000L;
         boolean used;
 
         Invitation(String secret) {
@@ -167,14 +168,14 @@ public final class Players {
     // Starting and stopping
 
     public void start() {
-        publish(Overview.empty(Overview.State.STARTING, ""));
+        publish(Overview.empty(Overview.State.STARTING));
         loop.post(() -> {
             try {
                 begin();
             } catch (GeneralSecurityException | IOException | RuntimeException e) {
                 LimeLog.severe("Players: not started: " + e);
                 closeNow();
-                publish(Overview.empty(Overview.State.FAILED, String.valueOf(e.getMessage())));
+                publish(Overview.empty(e instanceof SQLiteException ? Overview.State.DAMAGED : Overview.State.FAILED));
             }
         });
     }
@@ -333,7 +334,7 @@ public final class Players {
         for (Player player : store.players()) {
             players.add(new Overview.PlayerView(player, link.online(player.id()), link.problem(player.id()), abilities(player.id())));
         }
-        publish(new Overview(Overview.State.ON, "", identity.id, link.port, players, store.groups(), store.lastMessages(), store.unread(), store.quiet()));
+        publish(new Overview(Overview.State.ON, identity.id, link.port, players, store.groups(), store.lastMessages(), store.unread(), store.quiet()));
     }
 
     private void conversationChanged(String conversation) {
@@ -483,7 +484,7 @@ public final class Players {
             if (known.used) {
                 return "used";
             }
-            if (System.nanoTime() >= known.until) {
+            if (SystemClock.elapsedRealtime() >= known.until) {
                 return "expired";
             }
             if (approvals.containsKey(request.id()) || request.id().equals(identity.id)) {
@@ -498,12 +499,7 @@ public final class Players {
             CompletableFuture<Boolean> answer = new CompletableFuture<>();
             approvals.put(request.id(), answer);
             tell(() -> window.pairAsked(request, Protocol.safetyCode(identity.id, request.id())));
-            return answer.thenApply(accepted -> {
-                if (accepted) {
-                    befriend(request, Link.SECOND_DIALER_WAITS);
-                }
-                return accepted;
-            });
+            return answer.thenApply(accepted -> accepted && befriend(request, Link.SECOND_DIALER_WAITS));
         }
 
         @Override
@@ -935,7 +931,7 @@ public final class Players {
     /** Makes an invitation for one person; null without a network others can reach. */
     public void invite(Answer<Protocol.Invite> answer) {
         ask(() -> {
-            invitations.values().removeIf(each -> each.until < System.nanoTime() - INVITE_SECONDS * 1_000_000_000L);
+            invitations.values().removeIf(each -> each.until < SystemClock.elapsedRealtime() - INVITE_SECONDS * 1000L);
             while (invitations.size() >= MAX_INVITES) {
                 invitations.remove(invitations.keySet().iterator().next());
             }
@@ -964,13 +960,19 @@ public final class Players {
         });
     }
 
-    private void befriend(PairRequest request, double wait) {
-        Player known = store.player(request.id());
-        Player player = new Player(request.id(), request.name(), request.device(), request.platform(), known != null ? known.person() : newId(),
-                request.certificate(), firstEight(new ArrayList<>(new LinkedHashSet<>(request.addresses()))), false);
-        store.savePlayer(player);
-        link.trust(contact(player), wait);
-        refresh();
+    /** False, and told, when the player could not be saved: then neither side may count on it. */
+    private boolean befriend(PairRequest request, double wait) {
+        boolean[] saved = {false};
+        guarded(() -> {
+            Player known = store.player(request.id());
+            Player player = new Player(request.id(), request.name(), request.device(), request.platform(), known != null ? known.person() : newId(),
+                    request.certificate(), firstEight(new ArrayList<>(new LinkedHashSet<>(request.addresses()))), false);
+            store.savePlayer(player);
+            saved[0] = true;
+            link.trust(contact(player), wait);
+            refresh();
+        });
+        return saved[0];
     }
 
     public void acceptInvite(String text, Redeemed redeemed) {
@@ -991,23 +993,26 @@ public final class Players {
             JSONObject hello = new FromLink().myHello();
             String code = Protocol.safetyCode(identity.id, invite.device());
             link.onWorker(() -> {
+                PairRequest accepted = null;
                 String reason = "";
                 try {
-                    PairRequest request = attempt.redeem(invite, hello, who -> {
+                    accepted = attempt.redeem(invite, hello, who -> {
                         String name = Protocol.cleanName(who.optString("name"));
                         tell(() -> redeemed.waiting(name.isEmpty() ? invite.name() : name, code));
                     });
-                    ask(() -> befriend(request, 0)); // the inviter accepted this device already
                 } catch (Link.PairFailed e) {
                     reason = e.reason;
                 }
-                String result = reason;
+                PairRequest request = accepted;
+                String refused = reason;
                 ask(() -> {
-                    if (redeeming == attempt) {
-                        redeeming = null;
-                        refreshNow(); // the window knows the player before it opens the conversation
-                        tell(() -> redeemed.done(result.isEmpty() ? invite.device() : "", result));
+                    if (redeeming != attempt) {
+                        return; // given up meanwhile: the person no longer wants this player
                     }
+                    redeeming = null;
+                    String result = request != null && !befriend(request, 0) ? "unsaved" : refused; // the inviter accepted this device already
+                    refreshNow(); // the window knows the player before it opens the conversation
+                    tell(() -> redeemed.done(result.isEmpty() ? invite.device() : "", result));
                 });
             });
         });

@@ -47,6 +47,7 @@ public final class PlayersWords {
             case "expired" -> R.string.players_invite_expired;
             case "declined" -> R.string.players_invite_declined;
             case "busy" -> R.string.players_invite_busy;
+            case "unsaved" -> R.string.players_storage_failed;
             default -> R.string.players_invite_unreachable;
         };
     }

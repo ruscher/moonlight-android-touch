@@ -327,6 +327,11 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         }
     }
 
+    /** What the page for an invitation holds, null when it is not on screen. */
+    String invitation() {
+        return shown instanceof UseInvitePage page ? page.link() : null;
+    }
+
     void answer() {
         hub.answerCall(true);
         showCall();

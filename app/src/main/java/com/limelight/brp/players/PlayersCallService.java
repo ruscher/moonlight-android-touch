@@ -75,23 +75,16 @@ public final class PlayersCallService extends Service {
 
     private void enter(PlayersHub hub) {
         int types = held != 0 ? held : REACHABLE;
-        try {
-            foreground(hub, types);
-        } catch (SecurityException e) {
+        if (!foreground(hub, types)) {
             // The microphone or the screen may not be used from here now: the call goes on by listening.
-            LimeLog.warning("Players: the call's service was limited: " + e.getMessage());
             types &= ~(MICROPHONE | SCREEN);
             held = types; // asked for again when the app is back on screen
             hub.serviceRefused();
-            foreground(hub, types);
-        } catch (IllegalStateException e) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !(e instanceof ForegroundServiceStartNotAllowedException)) {
-                throw e;
+            if (!foreground(hub, types)) {
+                held = 0;
+                leave();
+                return;
             }
-            LimeLog.warning("Players: Android does not let the call's service run now");
-            held = 0;
-            hub.serviceRefused();
-            return;
         }
         if ((types & CALL) != 0 && awake == null) {
             awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BigRemotePlay:call");
@@ -102,10 +95,11 @@ public final class PlayersCallService extends Service {
         hub.serviceHolds(types);
     }
 
-    private void foreground(PlayersHub hub, int types) {
+    /** False when Android does not allow it from here now. */
+    private boolean foreground(PlayersHub hub, int types) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             startForeground(PlayersNotices.SERVICE, hub.notices().service());
-            return;
+            return true;
         }
         int android = 0;
         if ((types & CALL) != 0) {
@@ -120,7 +114,18 @@ public final class PlayersCallService extends Service {
         if ((types & REACHABLE) != 0) {
             android |= ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING;
         }
-        startForeground(PlayersNotices.SERVICE, hub.notices().service(), android);
+        try {
+            startForeground(PlayersNotices.SERVICE, hub.notices().service(), android);
+            return true;
+        } catch (SecurityException e) {
+            LimeLog.warning("Players: the call's service was limited: " + e.getMessage());
+        } catch (IllegalStateException e) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !(e instanceof ForegroundServiceStartNotAllowedException)) {
+                throw e;
+            }
+            LimeLog.warning("Players: Android does not let the call's service run now");
+        }
+        return false;
     }
 
     private void leave() {

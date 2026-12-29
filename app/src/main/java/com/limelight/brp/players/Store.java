@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 
+import com.limelight.LimeLog;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -52,7 +54,8 @@ final class Store implements AutoCloseable {
     private final SQLiteDatabase db;
 
     Store(File file) {
-        db = SQLiteDatabase.openOrCreateDatabase(file, null);
+        // Android's own answer to a damaged file is to delete it: here it stays, and opening it fails.
+        db = SQLiteDatabase.openOrCreateDatabase(file.getPath(), null, damaged -> LimeLog.severe("Players: the file of the conversations is damaged"));
         db.setForeignKeyConstraintsEnabled(true);
         db.enableWriteAheadLogging();
         read("PRAGMA synchronous=NORMAL"); // signaling shares this thread, and busy storage must not stall a call

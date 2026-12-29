@@ -95,22 +95,27 @@ public final class CallAudio {
         if (focus == null) {
             return;
         }
-        if (change == AudioManager.AUDIOFOCUS_LOSS && take(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)) {
-            return; // music or a video began: it plays softer, and the call goes on
-        }
-        if (change == AudioManager.AUDIOFOCUS_GAIN) {
-            lost = false;
-            hub.past(R.string.players_sound_taken);
-            manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            route();
-            hub.players().setVoiceVolume(hub.volume() / 100.0);
-            if (wasTalking && !hub.pushToTalk()) {
-                hub.setMuted(false);
+        if (change == AudioManager.AUDIOFOCUS_GAIN
+                || change == AudioManager.AUDIOFOCUS_LOSS && take(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)) {
+            // Also when music or a video began: it plays softer, and the call goes on.
+            if (lost) {
+                back();
             }
-            wasTalking = false;
         } else if (change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && !lost) {
             taken();
         }
+    }
+
+    private void back() {
+        lost = false;
+        hub.past(R.string.players_sound_taken);
+        manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        route();
+        hub.players().setVoiceVolume(hub.volume() / 100.0);
+        if (wasTalking && !hub.pushToTalk()) {
+            hub.setMuted(false);
+        }
+        wasTalking = false;
     }
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {

@@ -14,6 +14,8 @@ import com.limelight.brp.players.Link.PairRequest;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ final class Device implements Players.Window {
     final String name;
     final Players players;
     final File file;
+    private final String keyAlias;
     final List<ChatMessage> arrived = new CopyOnWriteArrayList<>();
     final List<PairRequest> asked = new CopyOnWriteArrayList<>();
     final List<String> codes = new CopyOnWriteArrayList<>();
@@ -36,7 +39,7 @@ final class Device implements Players.Window {
     /** Conversations that had no room for a message. */
     final List<String> full = new CopyOnWriteArrayList<>();
     final Map<String, Picture> pictures = new HashMap<>();
-    volatile Overview overview = Overview.empty(Overview.State.OFF, "");
+    volatile Overview overview = Overview.empty(Overview.State.OFF);
     volatile CallView call = new CallView();
     volatile Set<String> speaking = Set.of();
 
@@ -49,7 +52,8 @@ final class Device implements Players.Window {
         this.name = name;
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         file = new File(context.getNoBackupFilesDir(), "test-" + name + ".db");
-        players = new Players(context, this, Runnable::run, new Players.Profile(name, name + "'s phone", 0, false), file, port, "brp-test-" + name);
+        keyAlias = "brp-test-" + name;
+        players = new Players(context, this, Runnable::run, new Players.Profile(name, name + "'s phone", 0, false), file, port, keyAlias);
     }
 
     /** Grants {@code permissions} to the program under test, as the person would. */
@@ -71,11 +75,23 @@ final class Device implements Players.Window {
         return this;
     }
 
+    static void forgetKey(String alias) {
+        try {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            store.deleteEntry(alias);
+        } catch (GeneralSecurityException | IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     void stop() {
         players.stop();
     }
 
+    /** Its history and its key are gone from this phone. */
     void forget() {
+        forgetKey(keyAlias);
         for (String suffix : new String[]{"", "-wal", "-shm", "-journal"}) {
             new File(file.getPath() + suffix).delete();
         }

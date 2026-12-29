@@ -139,11 +139,13 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
 
         @Override
         public void onDisconnected(CameraDevice closed) {
+            closed.close();
             end(null);
         }
 
         @Override
         public void onError(CameraDevice closed, int error) {
+            closed.close();
             end(null);
         }
     }

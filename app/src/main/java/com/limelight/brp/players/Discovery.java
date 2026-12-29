@@ -147,7 +147,16 @@ final class Discovery {
             return;
         }
         stopped = true;
-        manager.unregisterService(announced);
-        manager.stopServiceDiscovery(browsing);
+        end(() -> manager.unregisterService(announced));
+        end(() -> manager.stopServiceDiscovery(browsing));
+    }
+
+    /** Android refuses to end what it could not begin, and may not have told that yet. */
+    private static void end(Runnable work) {
+        try {
+            work.run();
+        } catch (IllegalArgumentException e) {
+            LimeLog.info("Players: the search had not begun: " + e.getMessage());
+        }
     }
 }

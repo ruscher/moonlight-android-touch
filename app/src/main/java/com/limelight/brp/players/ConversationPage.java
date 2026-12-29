@@ -267,7 +267,7 @@ final class ConversationPage extends Page {
     private void typed() {
         hub.keepDraft(conversation, field.getText().toString());
         String text = Protocol.cleanText(field.getText().toString());
-        boolean tooLong = text.codePointCount(0, text.length()) > Protocol.MAX_TEXT;
+        boolean tooLong = Protocol.tooLong(text);
         boolean ready = !text.isEmpty() && !tooLong && !sending;
         send.setEnabled(ready);
         send.setAlpha(ready ? 1 : 0.4f);

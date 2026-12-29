@@ -5,9 +5,10 @@ import java.util.Map;
 import java.util.Set;
 
 /** Everything the list of players and conversations shows. */
-public record Overview(State state, String error, String myId, int port, List<PlayerView> players, List<Group> groups,
+public record Overview(State state, String myId, int port, List<PlayerView> players, List<Group> groups,
                        Map<String, ChatMessage> last, Map<String, Integer> unread, Set<String> quiet) {
-    public enum State {OFF, STARTING, ON, FAILED}
+    /** DAMAGED: the file of the conversations could not be opened. */
+    public enum State {OFF, STARTING, ON, FAILED, DAMAGED}
 
     /** {@code problem} is why it is offline: "no-route", "refused", "removed", "version" or "". */
     public record PlayerView(Player player, boolean online, String problem, Set<String> abilities) {
@@ -16,8 +17,8 @@ public record Overview(State state, String error, String myId, int port, List<Pl
         }
     }
 
-    static Overview empty(State state, String error) {
-        return new Overview(state, error, "", 0, List.of(), List.of(), Map.of(), Map.of(), Set.of());
+    static Overview empty(State state) {
+        return new Overview(state, "", 0, List.of(), List.of(), Map.of(), Map.of(), Set.of());
     }
 
     public PlayerView player(String device) {

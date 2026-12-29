@@ -105,6 +105,10 @@ public class ProtocolTest {
         for (String text : strings(VECTORS.getJSONArray("bad_json"))) {
             bodies.add(text.getBytes(StandardCharsets.UTF_8));
         }
+        // What a lenient parser would take, and another one count differently.
+        for (String text : new String[]{"{'t':'ping'}", "{\"t\":\"ping\"/**/}", "{\"t\":\"ping\"}//", "{\"t\":\"ping\"#\n}", "{\"t\"=\"ping\"}", "{\"t\":\"ping\";\"a\":1}"}) {
+            bodies.add(text.getBytes(StandardCharsets.UTF_8));
+        }
         bodies.add(new byte[]{-1, -2});
         bodies.add("[".repeat(100_000).getBytes(StandardCharsets.UTF_8));
         bodies.add(("{\"t\":\"group.invite\",\"id\":\"" + "0".repeat(32) + "\",\"name\":\"\\ud800\"}").getBytes(StandardCharsets.UTF_8));

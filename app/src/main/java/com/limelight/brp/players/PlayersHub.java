@@ -26,6 +26,7 @@ import com.limelight.R;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,16 +86,18 @@ public final class PlayersHub implements Players.Window {
     private final SharedPreferences saved;
     private final PlayersNotices notices;
     private final CallAudio audio;
+    private final Networks networks = new Networks();
     private final List<Listener> listeners = new ArrayList<>();
     private final Map<String, Picture> pictures = new HashMap<>();
     private final Map<String, Asked> requests = new LinkedHashMap<>();
     /** What was typed and not sent, by conversation: its page goes away with the session. */
     private final Map<String, String> drafts = new HashMap<>();
     private Players players;
-    private Overview overview = Overview.empty(Overview.State.OFF, "");
+    private Overview overview = Overview.empty(Overview.State.OFF);
     private CallView call = new CallView();
     private Set<String> speaking = Set.of();
-    private int visible;
+    /** A screen that began before the hub is not here, and its end must not hide another. */
+    private final Set<Activity> started = new HashSet<>();
     private boolean streaming;
     private long inviteUntil;
     private String looking = "";
@@ -119,8 +122,6 @@ public final class PlayersHub implements Players.Window {
         notices = new PlayersNotices(this);
         audio = new CallAudio(this);
         application.registerActivityLifecycleCallbacks(new Screens());
-        NetworkRequest any = new NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build();
-        application.getSystemService(ConnectivityManager.class).registerNetworkCallback(any, new Networks(), main);
     }
 
     // What the person chose
@@ -248,7 +249,7 @@ public final class PlayersHub implements Players.Window {
     }
 
     private boolean onScreen() {
-        return visible > 0;
+        return !started.isEmpty();
     }
 
     private boolean inviting() {
@@ -279,6 +280,8 @@ public final class PlayersHub implements Players.Window {
             players.setPlaying(streaming);
             players.setVoiceVolume(volume() / 100.0);
             players.start();
+            NetworkRequest any = new NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build();
+            context.getSystemService(ConnectivityManager.class).registerNetworkCallback(any, networks, main);
         } else if (!wanted && players != null) {
             close();
         }
@@ -289,6 +292,7 @@ public final class PlayersHub implements Players.Window {
         if (players != null) {
             players.stop();
             players = null;
+            context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
         }
         inviteUntil = 0;
         screenConsent = null;
@@ -300,7 +304,7 @@ public final class PlayersHub implements Players.Window {
         speaking = Set.of();
         CallView before = call;
         call = new CallView();
-        overview = Overview.empty(Overview.State.OFF, "");
+        overview = Overview.empty(Overview.State.OFF);
         audio.follow(call);
         notices.call(call);
         each(listener -> listener.callChanged(before));
@@ -653,7 +657,7 @@ public final class PlayersHub implements Players.Window {
         CallView before = call;
         call = view;
         audio.follow(view);
-        if (view.state == CallView.State.ACTIVE && before.state == CallView.State.CALLING && view.video) {
+        if (view.state == CallView.State.ACTIVE && before.state == CallView.State.CALLING && view.video && onScreen()) {
             setCamera(true); // who called with the camera chose it; who answers turns on their own
         }
         if (view.state == CallView.State.IDLE) {
@@ -748,14 +752,16 @@ public final class PlayersHub implements Players.Window {
     private final class Screens implements Application.ActivityLifecycleCallbacks {
         @Override
         public void onActivityStarted(Activity activity) {
-            visible++;
+            started.add(activity);
             settle();
             seen();
         }
 
         @Override
         public void onActivityStopped(Activity activity) {
-            visible--;
+            if (!started.remove(activity)) {
+                return;
+            }
             if (!onScreen() && call.camera && !activity.isChangingConfigurations()) {
                 players.setCamera(false); // nobody films this person behind another app
             }

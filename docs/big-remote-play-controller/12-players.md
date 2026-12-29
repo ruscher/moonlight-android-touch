@@ -14,7 +14,7 @@ The contract is **version 1** and has one description, in the desktop repository
 
 | Part | Class in `com.limelight.brp.players` |
 | --- | --- |
-| Contract, TLS identity, connections | `Protocol`, `Identity`, `Link`, `Contact` |
+| Contract, TLS identity, connections | `Protocol`, `Identity`, `Link` |
 | Players, messages, queue | `Store`, `Chat` |
 | Who is in the call | `CallHost`, `CallClient` |
 | Voice, camera, screen | `RtcMedia` (org.webrtc), `CallAudio` |

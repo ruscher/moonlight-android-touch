@@ -25,7 +25,7 @@ final class Speech {
     }
 
     /** 16-bit samples, of which every fourth is enough to know how loud they are. */
-    void hear(ByteBuffer sound, int samplesPerSecond) {
+    synchronized void hear(ByteBuffer sound, int samplesPerSecond) {
         ByteBuffer data = sound.duplicate().order(ByteOrder.nativeOrder());
         for (int at = data.position(); at + 1 < data.limit(); at += 8) {
             double sample = data.getShort(at) / 32768.0;
@@ -39,7 +39,7 @@ final class Speech {
         }
     }
 
-    void decide(double decibels) {
+    synchronized void decide(double decibels) {
         if (decibels >= SPEAKING_DB) {
             silence = 0;
             tell(true);
@@ -48,7 +48,7 @@ final class Speech {
         }
     }
 
-    void stop() {
+    synchronized void stop() {
         tell(false);
     }
 

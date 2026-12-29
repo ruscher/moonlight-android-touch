@@ -445,6 +445,8 @@ final class Link {
 
     private void answer(Socket socket) {
         Wire wire = null;
+        // The timeout of a read starts again with every byte, and a stranger could send them one by one.
+        Schedule.Timer late = loop.later(HELLO_TIMEOUT_MS / 1000.0, () -> closeQuietly(socket));
         try {
             List<byte[]> known = new ArrayList<>();
             for (Contact contact : contacts.values()) {
@@ -452,6 +454,7 @@ final class Link {
             }
             wire = Wire.answer(socket, identity.answering(known));
             JSONObject first = wire.readKnown(HELLO_TIMEOUT_MS);
+            late.cancel();
             String device = wire.device();
             String type = first.optString("t");
             if (!device.isEmpty() && type.equals("hello")) {
@@ -463,6 +466,7 @@ final class Link {
                 wire.abort();
             }
         } catch (IOException | GeneralSecurityException | Protocol.Refused e) {
+            late.cancel();
             LimeLog.info("Players: a connection ended before it was accepted: " + e.getClass().getSimpleName());
             if (wire != null) {
                 wire.abort();
@@ -800,6 +804,9 @@ final class Link {
                     continue;
                 }
                 try {
+                    if (cancelled) {
+                        break; // before the wire was here to be closed
+                    }
                     return ask(invite, address, hello, waiting);
                 } catch (IOException | Protocol.Refused e) {
                     reason = "interrupted";
