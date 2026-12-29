@@ -156,7 +156,8 @@ public class StreamPlayersTest {
         friend.players.call(me, false);
         until("it rings", () -> hub.call().state == State.RINGING);
         tap(R.string.players_answer);
-        until("they talk", 30, () -> friend.connected(me));
+        until("they talk", 30, () -> hub.call().state == State.ACTIVE && friend.connected(me));
+        instrumentation.waitForIdleSync();
 
         AudioManager manager = (AudioManager) instrumentation.getContext().getSystemService(Context.AUDIO_SERVICE);
         List<Integer> told = new CopyOnWriteArrayList<>();
