@@ -13,7 +13,7 @@ android {
 
         // Big Remote Play Controller: upstream 12.2 + native multi-touch + the Big Remote
         // Play look (see BRP-TOUCH.md and BRP-UI.md). Bump the -brpcN suffix per release.
-        versionName "12.2-brpc3"
+        versionName "12.2-brpc4"
         versionCode = 315
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'

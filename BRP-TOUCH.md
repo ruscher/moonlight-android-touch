@@ -7,7 +7,7 @@ Big Remote Play) receives every finger as its own touch.
 
 It is **not** the official Moonlight: different application id
 (`io.github.bigremoteplay.controller`), name *Big Remote Play Controller*
-and version `12.2-brpc3`. It installs beside the official app; its pairing
+and version `12.2-brpc4`. It installs beside the official app; its pairing
 and settings are separate. Release APKs are signed with the Big Remote Play
 Controller key, never with Moonlight's, and published as
 [Big Remote Play releases](https://github.com/ruscher/big-remote-play/releases).
@@ -75,9 +75,9 @@ The debug key is created by the Android tools on your computer
 ./gradlew assembleNonRootRelease
 # app/build/outputs/apk/nonRoot/release/app-nonRoot-release-unsigned.apk
 apksigner sign --ks /path/to/big-remote-play-controller.jks \
-  --out big-remote-play-controller-12.2-brpc3.apk \
+  --out big-remote-play-controller-12.2-brpc4.apk \
   app/build/outputs/apk/nonRoot/release/app-nonRoot-release-unsigned.apk
-apksigner verify --print-certs big-remote-play-controller-12.2-brpc3.apk
+apksigner verify --print-certs big-remote-play-controller-12.2-brpc4.apk
 ```
 
 Release names follow `12.2-brpcN` (`versionName` in `app/build.gradle`;

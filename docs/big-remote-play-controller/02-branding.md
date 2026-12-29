@@ -26,6 +26,6 @@ BRP-UI.md); the new Control Center strings exist in English and pt-BR.
 ## Not changed on purpose
 
 - Application id `io.github.bigremoteplay.controller` (`.debug` for debug).
-- `versionName 12.2-brpc3`, `versionCode 315` (an update over brpc2).
+- `versionName 12.2-brpc4`, `versionCode 315` (an update over brpc3).
 - Credits: About still says this is an unofficial build based on Moonlight 12.2,
   under GPL-3.0; Moonlight and Sunshine are independent projects.
