@@ -103,6 +103,14 @@ final class Chat {
         return open;
     }
 
+    /** The state a message begins with when only {@code recipients} of the {@code wanted} have room for it. */
+    private static String firstState(List<String> wanted, List<String> recipients) {
+        if (recipients.size() == wanted.size()) {
+            return wanted.isEmpty() ? Store.DELIVERED : Store.WAITING;
+        }
+        return recipients.isEmpty() ? Store.FAILED : Store.MISSED;
+    }
+
     // Sending
 
     /** Stores {@code text} for {@link #send}; null when it is empty or too long, or nobody is there to have it. */
@@ -112,12 +120,7 @@ final class Chat {
             return null;
         }
         List<String> wanted = recipients(conversation), recipients = withRoom(wanted);
-        String state;
-        if (recipients.size() == wanted.size()) {
-            state = wanted.isEmpty() ? Store.DELIVERED : Store.WAITING;
-        } else {
-            state = recipients.isEmpty() ? Store.FAILED : Store.MISSED;
-        }
+        String state = firstState(wanted, recipients);
         long now = clock.now();
         ChatMessage message = store.addMessage(new ChatMessage(0, conversation, Players.newId(), "", "", text, now, now, replyTo, state), recipients);
         if (state.equals(Store.FAILED)) {
@@ -145,11 +148,12 @@ final class Chat {
             return;
         }
         List<String> wanted = recipients(message.conversation()), recipients = withRoom(wanted);
-        if (recipients.isEmpty()) {
+        String state = firstState(wanted, recipients);
+        if (state.equals(Store.FAILED)) {
             listener.noRoom(message.conversation());
             return;
         }
-        message = message.withState(recipients.size() == wanted.size() ? Store.WAITING : Store.MISSED);
+        message = message.withState(state);
         store.retry(message, recipients);
         for (String device : recipients) {
             deliver(device, message);

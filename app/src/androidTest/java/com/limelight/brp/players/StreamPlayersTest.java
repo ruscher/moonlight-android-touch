@@ -4,6 +4,7 @@ import static com.limelight.brp.players.Device.until;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
@@ -126,9 +127,10 @@ public class StreamPlayersTest {
         instrumentation.sendKeySync(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W));
         assertEquals("what was held is released", List.of("up W"), take());
         shot("panel");
-        View field = find(view -> view instanceof EditText && view.isShown());
+        EditText field = (EditText) find(view -> view instanceof EditText && view.isShown());
         tap(field);
-        instrumentation.sendStringSync("42");
+        typeFirst(field);
+        key(KeyEvent.KEYCODE_2);
         key(KeyEvent.KEYCODE_ENTER);
         SystemClock.sleep(800);
         shot("typed");
@@ -259,6 +261,22 @@ public class StreamPlayersTest {
         List<String> sent = List.copyOf(stream.sent);
         stream.sent.clear();
         return sent;
+    }
+
+    /**
+     * Types a 4 that stands alone. Android types a key itself when a keyboard that is still starting answers late,
+     * and the keyboard types it once more.
+     */
+    private void typeFirst(EditText field) {
+        for (int tries = 0; tries < 10; tries++) {
+            key(KeyEvent.KEYCODE_4);
+            SystemClock.sleep(3000);
+            if (field.getText().toString().equals("4")) {
+                return;
+            }
+            instrumentation.runOnMainSync(() -> field.setText(""));
+        }
+        fail("the keyboard does not answer in time");
     }
 
     private void key(int code) {

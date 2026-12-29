@@ -101,6 +101,8 @@ public final class PlayersHub implements Players.Window {
     private boolean streaming;
     private long inviteUntil;
     private String looking = "";
+    /** The last conversation without room for a message, and what was said of it: names change, and two people may share one. */
+    private String withoutRoom = "", saidOfRoom = "";
     private Consent consent;
     private Intent screenConsent;
 
@@ -723,18 +725,17 @@ public final class PlayersHub implements Players.Window {
 
     @Override
     public void noRoom(String conversation) {
-        String words = noRoomWords(conversation);
+        String words = context.getString(R.string.players_no_room, overview.nameOf(conversation));
+        withoutRoom = conversation;
+        saidOfRoom = words;
         each(listener -> listener.told(words));
-    }
-
-    private String noRoomWords(String conversation) {
-        return context.getString(R.string.players_no_room, overview.nameOf(conversation));
     }
 
     /** What was said of an earlier attempt to write there is over. */
     void noRoomOver(String conversation) {
-        String words = noRoomWords(conversation);
-        each(listener -> listener.past(words));
+        if (conversation.equals(withoutRoom)) {
+            each(listener -> listener.past(saidOfRoom));
+        }
     }
 
     @Override

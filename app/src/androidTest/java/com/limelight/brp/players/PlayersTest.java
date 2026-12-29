@@ -452,6 +452,48 @@ public class PlayersTest {
     }
 
     @Test
+    public void nobodyLeftInTheGroupIsNoFullQueue() {
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        String group = group(ana, bia, caio);
+        bia.stop();
+        caio.stop();
+        until("they are away", () -> !ana.online(bia.id()) && !ana.online(caio.id()));
+        ana.write(group, "too late", "");
+        ana.players.removeFromGroup(group, bia.id());
+        ana.players.removeFromGroup(group, caio.id());
+        until("nobody will have it", () -> ana.messages(group).get(0).state().equals(Store.FAILED));
+        ana.players.writeAgain(ana.messages(group).get(0).seq());
+        until("nobody is missing it", () -> ana.messages(group).get(0).state().equals(Store.DELIVERED));
+        assertEquals(List.of(), ana.full);
+    }
+
+    /** Players is off, so both conversations have the same words: an empty name. */
+    @Test
+    public void aNamesakeDoesNotEndTheNoticeOfAFullQueue() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            PlayersHub hub = PlayersHub.get(InstrumentationRegistry.getInstrumentation().getTargetContext());
+            assumeTrue("only where nobody uses Players", !hub.enabled());
+            List<String> past = new ArrayList<>();
+            PlayersHub.Listener listener = new PlayersHub.Listener() {
+                @Override
+                public void past(String text) {
+                    past.add(text);
+                }
+            };
+            hub.add(listener);
+            try {
+                hub.noRoom("one");
+                hub.noRoomOver("two");
+                assertEquals(List.of(), past);
+                hub.noRoomOver("one");
+                assertEquals(1, past.size());
+            } finally {
+                hub.remove(listener);
+            }
+        });
+    }
+
+    @Test
     public void aMemberIsToldApartFromWhoNeverGetsAMessage() {
         Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
         String group = group(ana, bia, caio);
