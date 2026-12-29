@@ -183,7 +183,17 @@ public final class Players {
         identity = Identity.load(keyAlias);
         store = new Store(file);
         link = new Link(identity, loop, new FromLink());
-        chat = new Chat(this::me, store, link::send, new Chat.Listener() {
+        chat = new Chat(this::me, store, new Chat.Post() {
+            @Override
+            public boolean send(String device, JSONObject message) {
+                return link.send(device, message);
+            }
+
+            @Override
+            public void mark(String device, String mark) {
+                link.mark(device, mark);
+            }
+        }, new Chat.Listener() {
             @Override
             public void conversationChanged(String conversation) {
                 Players.this.conversationChanged(conversation);
@@ -454,6 +464,13 @@ public final class Players {
         public void said(String device, JSONObject message) {
             if (ready) {
                 guarded(() -> heard(device, message));
+            }
+        }
+
+        @Override
+        public void reached(String device, String mark) {
+            if (ready) {
+                guarded(() -> chat.heard(device, mark));
             }
         }
 

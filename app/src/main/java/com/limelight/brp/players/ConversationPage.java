@@ -281,6 +281,7 @@ final class ConversationPage extends Page {
         String text = field.getText().toString();
         sending = true;
         typed();
+        hub.noRoomOver(conversation);
         hub.players().write(conversation, text, answered != null ? answered.id() : "", kept -> sent(text, kept));
     }
 
@@ -412,7 +413,10 @@ final class ConversationPage extends Page {
             bubble.addView(text);
             LinearLayout below = Look.line(context);
             below.addView(foot, Look.rest());
-            again = Look.icon(context, R.drawable.ic_send, R.string.players_try_again, pressed -> hub.players().writeAgain(message.seq()));
+            again = Look.icon(context, R.drawable.ic_send, R.string.players_try_again, pressed -> {
+                hub.noRoomOver(conversation);
+                hub.players().writeAgain(message.seq());
+            });
             below.addView(again);
             below.addView(Look.icon(context, R.drawable.ic_reply, R.string.players_reply, pressed -> reply(message)));
             bubble.addView(below, Look.wide());

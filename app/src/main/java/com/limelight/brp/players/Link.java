@@ -18,6 +18,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -88,6 +89,9 @@ final class Link {
         void unreachable(String device);
 
         void said(String device, JSONObject message);
+
+        /** {@code device} handled everything sent to it before {@link #mark}. */
+        void reached(String device, String mark);
 
         /** "" when the invitation is good, else the reason to refuse it. */
         String redeem(String invite, String secret, PairRequest request);
@@ -233,6 +237,14 @@ final class Link {
     boolean send(String device, JSONObject message) {
         Connection connection = connections.get(device);
         return connection != null && connection.send(message);
+    }
+
+    /** Reports {@code mark} once {@code device} handled what was sent until now; never, when the connection ends first. */
+    void mark(String device, String mark) {
+        Connection connection = connections.get(device);
+        if (connection != null) {
+            connection.ping(mark);
+        }
     }
 
     /** The network changed: try now instead of later. */
@@ -505,7 +517,7 @@ final class Link {
                 connection.refuse("duplicate");
                 // The other side dials only when it lost its end, or at the same moment as this one.
                 long asked = now();
-                old.send(Protocol.of("ping"));
+                old.ping("");
                 loop.later(DUPLICATE_PROBE, () -> {
                     if (old.heard < asked) {
                         drop(old, "lost");
@@ -559,6 +571,8 @@ final class Link {
         private final LinkedBlockingQueue<byte[]> outgoing = new LinkedBlockingQueue<>();
         private final AtomicInteger pending = new AtomicInteger();
         private Schedule.Timer ping;
+        /** Of the pings without an answer; "" for a mere sign of life. */
+        private final ArrayDeque<String> marks = new ArrayDeque<>();
         long heard = now();
         boolean closing;
         private boolean writing;
@@ -594,6 +608,12 @@ final class Link {
             pending.addAndGet(frame.length);
             outgoing.add(frame);
             return true;
+        }
+
+        void ping(String mark) {
+            if (send(Protocol.of("ping"))) {
+                marks.add(mark);
+            }
         }
 
         void refuse(String reason) {
@@ -647,10 +667,15 @@ final class Link {
                     }
                     loop.post(() -> {
                         heard = at;
-                        if (closing || type.isEmpty() || type.equals("pong")) {
+                        if (closing || type.isEmpty()) {
                             return;
                         }
-                        if (type.equals("ping")) {
+                        if (type.equals("pong")) {
+                            String mark = marks.poll();
+                            if (mark != null && !mark.isEmpty()) {
+                                listener.reached(device, mark);
+                            }
+                        } else if (type.equals("ping")) {
                             send(Protocol.of("pong"));
                         } else {
                             listener.said(device, message);
@@ -672,7 +697,7 @@ final class Link {
                 drop(this, "lost");
                 return;
             }
-            send(Protocol.of("ping"));
+            ping("");
             ping = loop.later(PING_EVERY, this::keepAlive);
         }
     }

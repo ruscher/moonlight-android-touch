@@ -221,8 +221,22 @@ final class Store implements AutoCloseable {
         db.execSQL("INSERT OR IGNORE INTO refusals VALUES(?,?)", new Object[]{group, keeper});
     }
 
-    boolean takeRefusal(String group, String keeper) {
-        return db.delete("refusals", "group_id=? AND keeper=?", new String[]{group, keeper}) > 0;
+    boolean refused(String group, String keeper) {
+        return count("SELECT COUNT(*) FROM refusals WHERE group_id=? AND keeper=?", group, keeper) > 0;
+    }
+
+    List<String> refused(String keeper) {
+        List<String> groups = new ArrayList<>();
+        try (Cursor row = db.rawQuery("SELECT group_id FROM refusals WHERE keeper=?", new String[]{keeper})) {
+            while (row.moveToNext()) {
+                groups.add(row.getString(0));
+            }
+        }
+        return groups;
+    }
+
+    void endRefusal(String group, String keeper) {
+        db.delete("refusals", "group_id=? AND keeper=?", new String[]{group, keeper});
     }
 
     void removeGroup(String group) {

@@ -712,8 +712,18 @@ public final class PlayersHub implements Players.Window {
 
     @Override
     public void noRoom(String conversation) {
-        String words = context.getString(R.string.players_no_room, overview.nameOf(conversation));
+        String words = noRoomWords(conversation);
         each(listener -> listener.told(words));
+    }
+
+    private String noRoomWords(String conversation) {
+        return context.getString(R.string.players_no_room, overview.nameOf(conversation));
+    }
+
+    /** What was said of an earlier attempt to write there is over. */
+    void noRoomOver(String conversation) {
+        String words = noRoomWords(conversation);
+        each(listener -> listener.past(words));
     }
 
     @Override

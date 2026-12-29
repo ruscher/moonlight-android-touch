@@ -213,23 +213,69 @@ public class PlayersTest {
         inState(bia, group, Group.JOINED);
     }
 
+    /** A new group of {@code keeper} that asks {@code guest} to join. */
+    private static String invited(Device keeper, Device guest) {
+        keeper.players.createGroup("Friday", List.of(guest.id()));
+        until("the invitation arrives", () -> guest.overview.groups().size() == 1);
+        return guest.overview.groups().get(0).id();
+    }
+
+    /** What was announced at the connection came before this message. */
+    private static void reach(Device sender, Device receiver) {
+        int before = receiver.arrived.size();
+        sender.write(receiver.id(), "still here?", "");
+        until("a message arrives", 30, () -> receiver.arrived.size() > before);
+    }
+
     @Test
     public void aRefusedGroupDoesNotAskAgain() {
         Device ana = device("Ana"), bia = device("Bia");
         ana.befriend(bia);
-        ana.players.createGroup("Friday", List.of(bia.id()));
-        until("the invitation arrives", () -> bia.overview.groups().size() == 1);
-        String group = bia.overview.groups().get(0).id();
+        String group = invited(ana, bia);
         ana.stop();
         until("she is away", () -> !bia.online(ana.id()));
         bia.players.answerGroup(group, false);
         until("it is gone", () -> bia.overview.groups().isEmpty());
+        bia.stop();
+        Device guest = back(bia), again = back(ana);
+        reach(again, guest);
+        assertTrue(guest.overview.groups().isEmpty());
+        again.players.inviteToGroup(group, List.of(guest.id()));
+        inState(guest, group, Group.INVITED);
+    }
+
+    @Test
+    public void aWithdrawnInvitationLeavesNoRefusal() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        String group = invited(ana, bia);
+        ana.stop();
+        until("she is away", () -> !bia.online(ana.id()));
+        bia.players.answerGroup(group, false);
+        until("it is gone", () -> bia.overview.groups().isEmpty());
+        bia.stop();
         Device again = back(ana);
-        again.write(bia.id(), "after the invitation", "");
-        until("it is delivered", 30, () -> again.messages(bia.id()).get(0).state().equals(Store.DELIVERED));
-        assertTrue(bia.overview.groups().isEmpty());
+        again.players.block(bia.id(), true);
+        again.players.block(bia.id(), false);
+        Device guest = back(bia);
+        reach(again, guest);
+        again.players.inviteToGroup(group, List.of(guest.id()));
+        inState(guest, group, Group.INVITED);
+    }
+
+    @Test
+    public void aMemberWhoLeftHearsOfANewInvitation() {
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        String group = group(ana, bia, caio);
+        ana.stop();
+        until("she is away", () -> !bia.online(ana.id()));
+        bia.players.leaveGroup(group);
+        until("it is gone", () -> bia.overview.groups().isEmpty());
+        bia.stop();
+        Device again = back(ana);
+        again.players.removeFromGroup(group, bia.id());
         again.players.inviteToGroup(group, List.of(bia.id()));
-        inState(bia, group, Group.INVITED);
+        inState(back(bia), group, Group.INVITED);
     }
 
     @Test

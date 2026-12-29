@@ -27,6 +27,8 @@ final class Chat {
 
     interface Post {
         boolean send(String device, JSONObject message);
+
+        void mark(String device, String mark);
     }
 
     interface Listener {
@@ -209,6 +211,9 @@ final class Chat {
             } else if (group.owner().equals(device) && group.state().equals(Group.JOINING)) {
                 post.send(device, Protocol.of("group.join", "id", group.id()));
             }
+        }
+        for (String group : store.refused(device)) {
+            tellRefusal(device, group);
         }
         deliverQueued(device, 0);
     }
@@ -449,18 +454,28 @@ final class Chat {
         listener.conversationChanged(id);
     }
 
-    /** Out of {@code group}, or never in it; a keeper who is away is told when it asks again. */
+    /** Out of {@code group}, or never in it. */
     private void refuse(Group group) {
-        if (!post.send(group.owner(), Protocol.of("group.leave", "id", group.id()))) {
+        if (!group.state().equals(Group.JOINED)) { // a member's keeper announces the group at each return, and hears it then
             store.refuse(group.id(), group.owner());
         }
+        tellRefusal(group.owner(), group.id());
+    }
+
+    private void tellRefusal(String keeper, String group) {
+        post.send(keeper, Protocol.of("group.leave", "id", group));
+        post.mark(keeper, group);
+    }
+
+    /** {@code device} knows of the refusal: an invitation from now on is a new one. */
+    void heard(String device, String group) {
+        store.endRefusal(group, device);
     }
 
     private void invited(String device, JSONObject message) {
         String id = message.optString("id");
-        if (store.takeRefusal(id, device)) {
-            post.send(device, Protocol.of("group.leave", "id", id));
-            return;
+        if (store.refused(id, device)) {
+            return; // asked before it heard the refusal, which is on its way
         }
         String name = Protocol.cleanName(message.optString("name"));
         name = name.isEmpty() ? "?" : name;
@@ -496,7 +511,6 @@ final class Chat {
         String id = message.optString("id");
         Group group = store.group(id);
         if (group == null) {
-            store.takeRefusal(id, device);
             post.send(device, Protocol.of("group.leave", "id", id)); // left while that device was away
             return;
         }
