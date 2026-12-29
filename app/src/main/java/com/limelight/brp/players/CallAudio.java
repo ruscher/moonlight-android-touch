@@ -46,11 +46,9 @@ public final class CallAudio {
     void follow(CallView view) {
         boolean on = view.state == CallView.State.CALLING || view.state == CallView.State.ACTIVE;
         if (on && focus == null) {
-            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .setOnAudioFocusChangeListener(this::focusChanged, main).build();
-            lost = manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+            if (!take(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)) {
+                taken();
+            }
             chosen = 0;
             manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
             manager.registerAudioDeviceCallback(devices, main);
@@ -71,25 +69,47 @@ public final class CallAudio {
         }
     }
 
+    /** False while a phone call has the sound; Android then gives it when that call is over. */
+    private boolean take(int gain) {
+        focus = new AudioFocusRequest.Builder(gain)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAcceptsDelayedFocusGain(true)
+                .setOnAudioFocusChangeListener(this::focusChanged, main).build();
+        return manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    private void taken() {
+        lost = true;
+        wasTalking = !hub.call().muted;
+        hub.players().setMuted(true);
+        hub.players().setVoiceVolume(0);
+        main.post(() -> { // after the pages follow the call: a new one closes the notice of the call before
+            if (lost) {
+                hub.tell(R.string.players_sound_taken);
+            }
+        });
+    }
+
     private void focusChanged(int change) {
         if (focus == null) {
             return;
         }
+        if (change == AudioManager.AUDIOFOCUS_LOSS && take(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)) {
+            return; // music or a video began: it plays softer, and the call goes on
+        }
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             lost = false;
+            hub.past(R.string.players_sound_taken);
             manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
             route();
             hub.players().setVoiceVolume(hub.volume() / 100.0);
-            if (wasTalking) {
-                wasTalking = false;
+            if (wasTalking && !hub.pushToTalk()) {
                 hub.setMuted(false);
             }
+            wasTalking = false;
         } else if (change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && !lost) {
-            lost = true;
-            wasTalking = !hub.call().muted;
-            hub.players().setMuted(true);
-            hub.players().setVoiceVolume(0);
-            hub.tell(R.string.players_sound_taken);
+            taken();
         }
     }
 

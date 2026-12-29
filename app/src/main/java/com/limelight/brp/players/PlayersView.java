@@ -424,6 +424,13 @@ public final class PlayersView extends LinearLayout implements PlayersHub.Listen
         announceForAccessibility(text); // a live region says nothing when its view only now appears
     }
 
+    @Override
+    public void past(String text) {
+        if (text.contentEquals(noticeText.getText())) {
+            closeNotice();
+        }
+    }
+
     /** The call, while another page is open. */
     private void showStrip() {
         CallView call = hub.call();

@@ -2,14 +2,21 @@ package com.limelight.brp.players;
 
 import static com.limelight.brp.players.Device.until;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
 import android.app.Instrumentation;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -31,6 +38,7 @@ import org.junit.Test;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Players over the real stream screen: what reaches the computer, and what never may. */
@@ -140,6 +148,34 @@ public class StreamPlayersTest {
         SystemClock.sleep(1500);
         assertEquals("the call goes on without the game", State.ACTIVE, hub.call().state);
         assertTrue(friend.connected(me));
+    }
+
+    @Test
+    public void musicLeavesTheCallOn() {
+        String me = hub.overview().myId();
+        friend.players.call(me, false);
+        until("it rings", () -> hub.call().state == State.RINGING);
+        tap(R.string.players_answer);
+        until("they talk", 30, () -> friend.connected(me));
+
+        AudioManager manager = (AudioManager) instrumentation.getContext().getSystemService(Context.AUDIO_SERVICE);
+        List<Integer> told = new CopyOnWriteArrayList<>();
+        AudioFocusRequest music = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                .setOnAudioFocusChangeListener(told::add, new Handler(Looper.getMainLooper())).build();
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(music));
+        try {
+            until("the call takes the sound back", () -> !told.isEmpty());
+            assertEquals("the music only plays softer", AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, (int) told.get(0));
+            SystemClock.sleep(500);
+            assertFalse("the microphone stays open", friend.call.members.get(0).muted());
+            tap(R.string.players_mute);
+            until("the mute is seen", () -> friend.call.members.get(0).muted());
+            tap(R.string.players_unmute);
+            until("and undone", () -> !friend.call.members.get(0).muted());
+        } finally {
+            manager.abandonAudioFocusRequest(music);
+        }
     }
 
     private List<String> take() {

@@ -64,6 +64,10 @@ public final class PlayersHub implements Players.Window {
         /** Something the person must know, in words. */
         default void told(String text) {
         }
+
+        /** What {@code text} said is over. */
+        default void past(String text) {
+        }
     }
 
     public record Asked(Link.PairRequest request, String code) {
@@ -201,7 +205,7 @@ public final class PlayersHub implements Players.Window {
 
     public void setVolume(int percent) {
         saved.edit().putInt("volume", percent).apply();
-        if (players != null) {
+        if (players != null && !audio.interrupted()) {
             players.setVoiceVolume(percent / 100.0);
         }
     }
@@ -285,6 +289,7 @@ public final class PlayersHub implements Players.Window {
             players = null;
         }
         inviteUntil = 0;
+        screenConsent = null;
         for (String conversation : overview.last().keySet()) {
             notices.withdraw(conversation);
         }
@@ -402,6 +407,11 @@ public final class PlayersHub implements Players.Window {
         each(listener -> listener.told(words));
     }
 
+    void past(int text) {
+        String words = context.getString(text);
+        each(listener -> listener.past(words));
+    }
+
     private static String key(String device, String kind) {
         return kind + ":" + device;
     }
@@ -508,8 +518,12 @@ public final class PlayersHub implements Players.Window {
         if (call.state != CallView.State.ACTIVE) {
             return;
         }
+        if (!muted && audio.interrupted()) {
+            tell(R.string.players_sound_taken);
+            return;
+        }
         if (muted || granted(Manifest.permission.RECORD_AUDIO)) {
-            players.setMuted(muted || audio.interrupted());
+            players.setMuted(muted);
             return;
         }
         ask(Manifest.permission.RECORD_AUDIO, (granted, screen) -> {
@@ -707,7 +721,7 @@ public final class PlayersHub implements Players.Window {
         @Override
         public void onActivityStopped(Activity activity) {
             visible--;
-            if (!onScreen() && call.camera) {
+            if (!onScreen() && call.camera && !activity.isChangingConfigurations()) {
                 players.setCamera(false); // nobody films this person behind another app
             }
             settle();

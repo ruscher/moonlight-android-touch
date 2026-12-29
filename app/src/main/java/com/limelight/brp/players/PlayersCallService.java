@@ -81,6 +81,7 @@ public final class PlayersCallService extends Service {
             // The microphone or the screen may not be used from here now: the call goes on by listening.
             LimeLog.warning("Players: the call's service was limited: " + e.getMessage());
             types &= ~(MICROPHONE | SCREEN);
+            held = types; // asked for again when the app is back on screen
             hub.serviceRefused();
             foreground(hub, types);
         } catch (IllegalStateException e) {
