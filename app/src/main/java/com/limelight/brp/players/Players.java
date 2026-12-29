@@ -80,6 +80,9 @@ public final class Players {
         /** Something could not be read or saved. */
         void storageFailed();
 
+        /** A message was not sent: too many already wait there. */
+        void noRoom(String conversation);
+
         void pairAsked(PairRequest request, String code);
 
         void pairGone(String device);
@@ -190,9 +193,15 @@ public final class Players {
             public void arrived(ChatMessage message) {
                 tell(() -> window.messageArrived(message));
             }
+
+            @Override
+            public void noRoom(String conversation) {
+                tell(() -> window.noRoom(conversation));
+            }
         }, System::currentTimeMillis);
         host = new CallHost(this::fromHost, loop);
         client = new CallClient(identity.id, this::toHost, media, loop, this::callChanged);
+        chat.endGroupsWithoutMe();
         for (Player player : store.players()) {
             if (!player.blocked()) {
                 link.trust(contact(player), null);
@@ -259,10 +268,7 @@ public final class Players {
     }
 
     private void expireDaily() {
-        int days = profile.keepDays;
-        if (days > 0 && store.expire(System.currentTimeMillis() - days * DAY_MS) > 0) {
-            refresh();
-        }
+        expireNow();
         loop.later(DAY_MS / 1000.0, () -> {
             if (ready) {
                 guarded(this::expireDaily);
@@ -350,8 +356,12 @@ public final class Players {
     }
 
     private void expireNow() {
-        if (profile.keepDays > 0) {
-            store.expire(System.currentTimeMillis() - profile.keepDays * DAY_MS);
+        int days = profile.keepDays;
+        if (days > 0) {
+            Set<String> conversations = store.lastMessages().keySet();
+            if (store.expire(System.currentTimeMillis() - days * DAY_MS) > 0) {
+                conversations.forEach(this::conversationChanged);
+            }
         }
     }
 
@@ -625,10 +635,11 @@ public final class Players {
             return;
         }
         String goingOn = host.groupCall(group.id());
-        if (!goingOn.isEmpty()) {
-            if (!host.add(goingOn, callee(device))) {
-                fromHost(device, Protocol.of("call.end", "call", call, "reason", "full"));
-            }
+        if (!goingOn.isEmpty() && host.enter(goingOn, callee(device))) {
+            return;
+        }
+        if (host.hosts(goingOn)) {
+            fromHost(device, Protocol.of("call.end", "call", call, "reason", "full"));
             return;
         }
         List<CallHost.Callee> others = new ArrayList<>();
@@ -749,7 +760,9 @@ public final class Players {
             switch (kind) {
                 case Picture.SCREEN -> client.stopPresenting();
                 case Picture.CAMERA -> client.setCamera(false);
-                default -> client.setMuted(true);
+                case "voice" -> client.setMuted(true);
+                default -> {
+                }
             }
             tell(() -> window.sourceEnded(kind, reason));
         }
@@ -757,8 +770,18 @@ public final class Players {
 
     // Messages
 
-    public void write(String conversation, String text, String replyTo) {
-        ask(() -> chat.write(conversation, text, replyTo));
+    /** Sends {@code text}; {@code kept} hears whether it is in the conversation, also when it could not be sent. */
+    public void write(String conversation, String text, String replyTo, Answer<Boolean> kept) {
+        loop.post(() -> {
+            ChatMessage[] message = new ChatMessage[1];
+            if (ready) {
+                guarded(() -> message[0] = chat.write(conversation, text, replyTo));
+            }
+            tell(() -> kept.with(message[0] != null));
+            if (message[0] != null) {
+                guarded(() -> chat.send(message[0]));
+            }
+        });
     }
 
     public void writeAgain(long seq) {
@@ -847,11 +870,11 @@ public final class Players {
             client.decline();
         }
         for (Group group : store.groups()) {
-            if (group.owner().equals(identity.id) && group.member(device) != null) {
-                chat.removeMember(group.id(), device);
+            if (group.owner().equals(identity.id)) {
+                chat.shutOut(group.id(), device);
             }
         }
-        store.stopDelivery(device, null);
+        chat.stopDelivery(device, null);
         link.distrust(device);
         refresh();
     }

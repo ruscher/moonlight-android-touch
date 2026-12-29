@@ -4,7 +4,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,6 +33,9 @@ final class Chat {
         void conversationChanged(String conversation);
 
         void arrived(ChatMessage message);
+
+        /** A message was not sent: too many already wait there. */
+        void noRoom(String conversation);
     }
 
     interface Clock {
@@ -51,8 +53,6 @@ final class Chat {
     private final Clock clock;
     /** Device to the message whose confirmation brings the next batch. */
     private final Map<String, ChatMessage> backlog = new HashMap<>();
-    /** Group and device asked since this program started. */
-    private final Set<String> invitations = new HashSet<>();
 
     Chat(Me me, Store store, Post post, Listener listener, Clock clock) {
         this.me = me;
@@ -88,55 +88,69 @@ final class Chat {
         return others;
     }
 
-    private boolean anyQueueFull(List<String> devices) {
-        for (String device : devices) {
-            if (store.queueFull(device)) {
-                return true;
-            }
-        }
-        return false;
+    private boolean mayWrite(String conversation) {
+        Group group = store.group(conversation);
+        Player player = store.player(group != null ? group.owner() : conversation);
+        return group != null ? group.state().equals(Group.JOINED) && (player == null || !player.blocked()) : player != null && !player.blocked();
+    }
+
+    /** A device that has been away for too long misses what is new; the others do not wait for it. */
+    private List<String> withRoom(List<String> devices) {
+        List<String> open = new ArrayList<>(devices);
+        open.removeIf(store::queueFull);
+        return open;
     }
 
     // Sending
 
-    /** Sends {@code text}; false when there is nothing to send or nobody to send it to. */
-    boolean write(String conversation, String text, String replyTo) {
+    /** Stores {@code text} for {@link #send}; null when there is nothing to send or nobody to send it to. */
+    ChatMessage write(String conversation, String text, String replyTo) {
         text = Protocol.cleanText(text);
-        Group group = store.group(conversation);
-        Player player = store.player(conversation);
-        if (text.isEmpty() || (group == null ? player == null || player.blocked() : !group.state().equals(Group.JOINED))) {
-            return false;
+        if (text.isEmpty() || !mayWrite(conversation)) {
+            return null;
         }
-        List<String> recipients = recipients(conversation);
-        String state = recipients.isEmpty() ? Store.DELIVERED : Store.WAITING;
-        if (anyQueueFull(recipients)) {
-            state = Store.FAILED;
-            recipients = List.of();
+        List<String> wanted = recipients(conversation), recipients = withRoom(wanted);
+        String state;
+        if (recipients.size() == wanted.size()) {
+            state = wanted.isEmpty() ? Store.DELIVERED : Store.WAITING;
+        } else {
+            state = recipients.isEmpty() ? Store.FAILED : Store.MISSED;
         }
         long now = clock.now();
         ChatMessage message = store.addMessage(new ChatMessage(0, conversation, Players.newId(), "", "", text, now, now, replyTo, state), recipients);
-        if (message == null) {
-            return false;
+        if (state.equals(Store.FAILED)) {
+            listener.noRoom(conversation);
         }
-        for (String device : recipients) {
-            deliverInTurn(device, message);
+        return message;
+    }
+
+    /** Lets a message just written leave; what fails here leaves with the queue. */
+    void send(ChatMessage message) {
+        try {
+            for (String device : recipients(message.conversation())) {
+                if (store.stillQueued(message.seq(), device)) {
+                    deliverInTurn(device, message);
+                }
+            }
+        } finally {
+            listener.conversationChanged(message.conversation());
         }
-        listener.conversationChanged(conversation);
-        return true;
     }
 
     void writeAgain(long seq) {
         ChatMessage message = store.message(seq);
-        if (message == null || !message.state().equals(Store.FAILED) || !message.author().isEmpty()) {
+        if (message == null || !message.state().equals(Store.FAILED) || !message.author().isEmpty() || !mayWrite(message.conversation())) {
             return;
         }
-        List<String> recipients = recipients(message.conversation());
-        if (anyQueueFull(recipients)) {
+        List<String> wanted = recipients(message.conversation()), recipients = withRoom(wanted);
+        if (recipients.isEmpty()) {
+            listener.noRoom(message.conversation());
             return;
         }
-        store.retry(seq, recipients);
+        message = message.withState(recipients.size() == wanted.size() ? Store.WAITING : Store.MISSED);
+        store.retry(message, recipients);
         for (String device : recipients) {
-            deliver(device, message.withState(Store.WAITING));
+            deliver(device, message);
         }
         listener.conversationChanged(message.conversation());
     }
@@ -172,12 +186,25 @@ final class Chat {
         return Protocol.of("group", "id", group.id(), "name", group.name(), "rev", group.rev(), "members", group.membersJson());
     }
 
+    /** A device with a new key is in none of the groups of its old one: nothing written there would arrive. */
+    void endGroupsWithoutMe() {
+        for (Group group : store.groups()) {
+            if (group.state().equals(Group.JOINED) && group.member(myId()) == null) {
+                for (Group.Member member : group.members()) {
+                    stopDelivery(member.id(), group.id());
+                }
+                stopDelivery(group.owner(), group.id());
+                turnedAway(group);
+            }
+        }
+    }
+
     /** {@code device} is back: groups first, so that it accepts the messages after them. */
     void online(String device) {
         for (Group group : store.groups()) {
             if (mine(group) && group.member(device) != null) {
                 post.send(device, announcement(group));
-            } else if (mine(group) && invitations.contains(group.id() + device)) {
+            } else if (mine(group) && store.invited(group.id(), device)) {
                 post.send(device, Protocol.of("group.invite", "id", group.id(), "name", group.name()));
             } else if (group.owner().equals(device) && group.state().equals(Group.JOINING)) {
                 post.send(device, Protocol.of("group.join", "id", group.id()));
@@ -211,12 +238,12 @@ final class Chat {
             case "msg.ok" -> {
                 JSONArray ids = message.optJSONArray("ids");
                 for (int i = 0; i < ids.length(); i++) {
-                    settled(device, ids.optString(i), Store.DELIVERED);
+                    settle(store.delivered(device, ids.optString(i)), true);
                     goOn(device, ids.optString(i));
                 }
             }
             case "msg.no" -> {
-                for (String conversation : settled(device, message.optString("id"), Store.FAILED)) {
+                for (String conversation : settle(store.delivered(device, message.optString("id")), false)) {
                     ended(device, conversation);
                 }
                 goOn(device, message.optString("id"));
@@ -237,29 +264,45 @@ final class Chat {
         if (group == null || !group.owner().equals(owner)) {
             return;
         }
-        if (group.state().equals(Group.INVITED)) {
-            store.removeGroup(id);
-        } else {
-            store.stopDelivery(owner, id);
-            store.saveGroup(group.withState(Group.ENDED));
-        }
-        listener.conversationChanged(id);
+        stopDelivery(owner, id);
+        turnedAway(group);
     }
 
-    /** The conversations whose messages reached {@code state}. */
-    private List<String> settled(String device, String item, String state) {
-        List<String> conversations = new ArrayList<>();
-        for (long seq : store.delivered(device, item)) {
+    /** Not in the group: what was said while this device was in it stays, a mere invitation does not. */
+    private void turnedAway(Group group) {
+        if (group.members().isEmpty()) {
+            store.removeGroup(group.id());
+        } else {
+            store.saveGroup(group.withState(Group.ENDED));
+        }
+        listener.conversationChanged(group.id());
+    }
+
+    /** Nothing more leaves for {@code device}, in one conversation or, with null, in any; what waited for it says so. */
+    void stopDelivery(String device, String conversation) {
+        settle(store.stopDelivery(device, conversation), false);
+    }
+
+    /** One device stored these messages, or never will: the conversations of those written here. */
+    private Set<String> settle(List<Long> messages, boolean stored) {
+        Set<String> conversations = new HashSet<>();
+        for (long seq : messages) {
             ChatMessage message = store.message(seq);
             if (message == null || !message.author().isEmpty()) {
                 continue;
             }
-            if (state.equals(Store.FAILED) || !store.stillQueued(seq)) {
-                store.setState(seq, state);
+            // MISSED stays: whoever had no room for it will never get it.
+            if (!message.state().equals(Store.MISSED)) {
+                boolean reached = stored || message.state().equals(Store.PARTLY);
+                if (!store.stillQueued(seq)) {
+                    store.setState(seq, reached ? Store.DELIVERED : Store.FAILED);
+                } else if (reached) {
+                    store.setState(seq, Store.PARTLY);
+                }
             }
             conversations.add(message.conversation());
-            listener.conversationChanged(message.conversation());
         }
+        conversations.forEach(listener::conversationChanged);
         return conversations;
     }
 
@@ -281,7 +324,7 @@ final class Chat {
         }
         String id = message.optString("id");
         String author = device, name = player.name(), conversation = device;
-        Collection<String> others = List.of();
+        List<String> others = List.of();
         if (!message.optString("conv").equals("direct")) {
             Group group = store.group(message.optString("conv"));
             if (group == null || !group.state().equals(Group.JOINED) || !(group.owner().equals(device) || mine(group) && group.member(device) != null)) {
@@ -294,7 +337,7 @@ final class Chat {
                 author = from.optString("id");
                 name = Protocol.cleanName(from.optString("name"));
             }
-            others = mine(group) ? others(group, author) : others;
+            others = mine(group) ? withRoom(others(group, author)) : others;
         }
         if (author.equals(myId())) {
             accept(device, id);
@@ -335,7 +378,7 @@ final class Chat {
         if (group == null || !mine(group) || player.blocked() || group.member(player.id()) != null || group.members().size() >= Protocol.MAX_MEMBERS) {
             return;
         }
-        invitations.add(id + player.id());
+        store.invite(id, player.id());
         post.send(player.id(), Protocol.of("group.invite", "id", id, "name", group.name()));
     }
 
@@ -346,7 +389,7 @@ final class Chat {
             return;
         }
         if (joined && group.member(device) == null) {
-            if (!invitations.contains(id + device) || group.members().size() >= Protocol.MAX_MEMBERS) {
+            if (!store.invited(id, device) || group.members().size() >= Protocol.MAX_MEMBERS) {
                 post.send(device, Protocol.of("group.gone", "id", id));
                 return;
             }
@@ -356,7 +399,7 @@ final class Chat {
         } else if (!joined && group.member(device) != null) {
             removeMember(id, device);
         }
-        invitations.remove(id + device);
+        store.endInvitation(id, device);
     }
 
     private void changeMembers(Group group, List<Group.Member> members) {
@@ -373,11 +416,20 @@ final class Chat {
         if (group == null || !mine(group) || device.equals(myId())) {
             return;
         }
-        store.stopDelivery(device, id);
+        stopDelivery(device, id);
         post.send(device, Protocol.of("group.gone", "id", id));
         List<Group.Member> members = new ArrayList<>(group.members());
         members.removeIf(member -> member.id().equals(device));
         changeMembers(group, members);
+    }
+
+    /** Neither a member nor invited any more. */
+    void shutOut(String id, String device) {
+        store.endInvitation(id, device);
+        Group group = store.group(id);
+        if (group != null && group.member(device) != null) {
+            removeMember(id, device);
+        }
     }
 
     /** Leaves it, or ends it for everyone when this device keeps it. */
@@ -391,19 +443,38 @@ final class Chat {
                 post.send(device, Protocol.of("group.gone", "id", id));
             }
         } else if (!group.state().equals(Group.ENDED)) {
-            post.send(group.owner(), Protocol.of("group.leave", "id", id));
+            refuse(group);
         }
         store.removeGroup(id);
         listener.conversationChanged(id);
     }
 
+    /** Out of {@code group}, or never in it; a keeper who is away is told when it asks again. */
+    private void refuse(Group group) {
+        if (!post.send(group.owner(), Protocol.of("group.leave", "id", group.id()))) {
+            store.refuse(group.id(), group.owner());
+        }
+    }
+
     private void invited(String device, JSONObject message) {
         String id = message.optString("id");
-        if (store.group(id) == null && store.groups().size() < MAX_GROUPS) {
-            String name = Protocol.cleanName(message.optString("name"));
-            store.saveGroup(new Group(id, name.isEmpty() ? "?" : name, device, 0, Group.INVITED, List.of()));
-            listener.conversationChanged(id);
+        if (store.takeRefusal(id, device)) {
+            post.send(device, Protocol.of("group.leave", "id", id));
+            return;
         }
+        String name = Protocol.cleanName(message.optString("name"));
+        name = name.isEmpty() ? "?" : name;
+        Group group = store.group(id);
+        if (group == null && store.groups().size() < MAX_GROUPS) {
+            group = new Group(id, name, device, 0, Group.INVITED, List.of());
+        } else if (group != null && group.owner().equals(device) && (group.state().equals(Group.ENDED) || group.state().equals(Group.JOINED))) {
+            stopDelivery(device, id); // still joined: removed while this device was away
+            group = new Group(id, name, device, 0, Group.INVITED, group.members());
+        } else {
+            return;
+        }
+        store.saveGroup(group);
+        listener.conversationChanged(id);
     }
 
     void answerInvitation(String id, boolean accept) {
@@ -411,19 +482,21 @@ final class Chat {
         if (group == null || !group.state().equals(Group.INVITED)) {
             return;
         }
-        post.send(group.owner(), Protocol.of(accept ? "group.join" : "group.leave", "id", id));
         if (accept) {
+            post.send(group.owner(), Protocol.of("group.join", "id", id));
             store.saveGroup(group.withState(Group.JOINING));
+            listener.conversationChanged(id);
         } else {
-            store.removeGroup(id);
+            refuse(group);
+            turnedAway(group);
         }
-        listener.conversationChanged(id);
     }
 
     private void groupChanged(String device, JSONObject message) {
         String id = message.optString("id");
         Group group = store.group(id);
         if (group == null) {
+            store.takeRefusal(id, device);
             post.send(device, Protocol.of("group.leave", "id", id)); // left while that device was away
             return;
         }

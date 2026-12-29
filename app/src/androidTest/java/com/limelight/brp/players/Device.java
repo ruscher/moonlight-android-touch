@@ -32,6 +32,9 @@ final class Device implements Players.Window {
     final List<String> codes = new CopyOnWriteArrayList<>();
     /** What was open here and closed by itself. */
     final List<String> ended = new CopyOnWriteArrayList<>();
+    final List<String> changed = new CopyOnWriteArrayList<>();
+    /** Conversations that had no room for a message. */
+    final List<String> full = new CopyOnWriteArrayList<>();
     final Map<String, Picture> pictures = new HashMap<>();
     volatile Overview overview = Overview.empty(Overview.State.OFF, "");
     volatile CallView call = new CallView();
@@ -85,6 +88,10 @@ final class Device implements Players.Window {
     boolean online(String device) {
         Overview.PlayerView view = overview.player(device);
         return view != null && view.online();
+    }
+
+    void write(String conversation, String text, String replyTo) {
+        players.write(conversation, text, replyTo, kept -> assertTrue("stored: " + text, kept));
     }
 
     List<ChatMessage> messages(String conversation) {
@@ -172,6 +179,7 @@ final class Device implements Players.Window {
 
     @Override
     public void conversationChanged(String conversation) {
+        changed.add(conversation);
     }
 
     @Override
@@ -210,6 +218,11 @@ final class Device implements Players.Window {
     @Override
     public void storageFailed() {
         throw new AssertionError("the database failed");
+    }
+
+    @Override
+    public void noRoom(String conversation) {
+        full.add(conversation);
     }
 
     @Override

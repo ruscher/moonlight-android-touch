@@ -79,6 +79,7 @@
     <string name="players_new_message">Nuovo messaggio</string>
     <string name="players_author_in_group">%1$s in %2$s</string>
     <string name="players_storage_failed">Impossibile leggere o salvare le conversazioni. Controlla lo spazio libero del telefono.</string>
+    <string name="players_no_room">Non inviato: troppi messaggi sono già in attesa per %1$s. Riprova quando alcuni saranno stati consegnati.</string>
     <string name="players_details">Dettagli</string>
     <string name="players_device">Dispositivo</string>
     <string name="players_state">Stato</string>
@@ -104,6 +105,7 @@
     <string name="players_group_invited">%1$s ti ha invitato in questo gruppo.</string>
     <string name="players_group_joining">In attesa di chi tiene il gruppo.</string>
     <string name="players_group_ended">Non sei più in questo gruppo. I messaggi restano qui finché non li cancelli.</string>
+    <string name="players_keeper_blocked">Hai bloccato %1$s, che tiene questo gruppo. Non si può inviare né ricevere nulla.</string>
     <string name="players_join_group">Entra nel gruppo</string>
     <string name="players_members">Membri</string>
     <string name="players_keeps_group">Tiene il gruppo su questo dispositivo</string>
@@ -163,6 +165,7 @@
     <string name="players_camera_failed">Impossibile usare la fotocamera. Forse un’altra app la sta usando.</string>
     <string name="players_camera_denied">Android non consente a questa app di usare la fotocamera. Puoi consentirlo nelle impostazioni del telefono.</string>
     <string name="players_microphone_failed">Il microfono ha smesso di funzionare. Controllalo e riattivalo.</string>
+    <string name="players_speaker_failed">Le voci della chiamata si sono interrotte. Controlla l’altoparlante, poi esci dalla chiamata e rientra.</string>
     <string name="players_microphone_denied">Android non consente a questa app di usare il microfono. Senti comunque gli altri. Puoi consentirlo nelle impostazioni del telefono.</string>
     <string name="players_sound_taken">Una telefonata o un’altra app usa l’audio. Il microfono è spento finché non finisce.</string>
     <string name="players_call_over">La chiamata è terminata.</string>

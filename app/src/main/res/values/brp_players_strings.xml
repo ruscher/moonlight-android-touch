@@ -80,6 +80,7 @@
     <string name="players_new_message">New message</string>
     <string name="players_author_in_group">%1$s in %2$s</string>
     <string name="players_storage_failed">The conversations could not be read or saved. Check the free space of the phone.</string>
+    <string name="players_no_room">Not sent: too many messages already wait for %1$s. Try again after some are delivered.</string>
     <string name="players_details">Details</string>
     <string name="players_device">Device</string>
     <string name="players_state">State</string>
@@ -105,6 +106,7 @@
     <string name="players_group_invited">%1$s invited you to this group.</string>
     <string name="players_group_joining">Waiting for the person who keeps the group.</string>
     <string name="players_group_ended">You are no longer in this group. Its messages stay here until you clear them.</string>
+    <string name="players_keeper_blocked">You blocked %1$s, who keeps this group. Nothing can be sent or received.</string>
     <string name="players_join_group">Join the group</string>
     <string name="players_members">Members</string>
     <string name="players_keeps_group">Keeps the group on this device</string>
@@ -164,6 +166,7 @@
     <string name="players_camera_failed">The camera could not be used. Another app may have it open.</string>
     <string name="players_camera_denied">Android does not let this app use the camera. You can allow it in the settings of the phone.</string>
     <string name="players_microphone_failed">The microphone stopped working. Check it and turn it on again.</string>
+    <string name="players_speaker_failed">The voices of the call stopped. Check the speaker, then leave the call and enter it again.</string>
     <string name="players_microphone_denied">Android does not let this app use the microphone. You still hear the others. You can allow it in the settings of the phone.</string>
     <string name="players_sound_taken">A phone call or another app is using the sound. The microphone is off until it ends.</string>
     <string name="players_call_over">The call is over.</string>

@@ -79,6 +79,7 @@
     <string name="players_new_message">Neue Nachricht</string>
     <string name="players_author_in_group">%1$s in %2$s</string>
     <string name="players_storage_failed">Die Unterhaltungen konnten nicht gelesen oder gespeichert werden. Prüfe den freien Speicher des Telefons.</string>
+    <string name="players_no_room">Nicht gesendet: Für %1$s warten bereits zu viele Nachrichten. Versuche es erneut, wenn einige zugestellt wurden.</string>
     <string name="players_details">Details</string>
     <string name="players_device">Gerät</string>
     <string name="players_state">Status</string>
@@ -104,6 +105,7 @@
     <string name="players_group_invited">%1$s hat dich in diese Gruppe eingeladen.</string>
     <string name="players_group_joining">Warten auf die Person, die die Gruppe führt.</string>
     <string name="players_group_ended">Du bist nicht mehr in dieser Gruppe. Ihre Nachrichten bleiben hier, bis du sie löschst.</string>
+    <string name="players_keeper_blocked">Du hast %1$s blockiert und damit die Person, die diese Gruppe führt. Es kann nichts gesendet oder empfangen werden.</string>
     <string name="players_join_group">Gruppe beitreten</string>
     <string name="players_members">Mitglieder</string>
     <string name="players_keeps_group">Führt die Gruppe auf diesem Gerät</string>
@@ -163,6 +165,7 @@
     <string name="players_camera_failed">Die Kamera konnte nicht verwendet werden. Vielleicht nutzt sie eine andere App.</string>
     <string name="players_camera_denied">Android lässt diese App die Kamera nicht nutzen. Du kannst es in den Einstellungen des Telefons erlauben.</string>
     <string name="players_microphone_failed">Das Mikrofon funktioniert nicht mehr. Prüfe es und schalte es wieder ein.</string>
+    <string name="players_speaker_failed">Die Stimmen im Anruf sind verstummt. Prüfe den Lautsprecher, verlasse dann den Anruf und tritt ihm wieder bei.</string>
     <string name="players_microphone_denied">Android lässt diese App das Mikrofon nicht nutzen. Du hörst die anderen weiterhin. Erlauben kannst du es in den Einstellungen des Telefons.</string>
     <string name="players_sound_taken">Ein Telefonat oder eine andere App nutzt den Ton. Das Mikrofon ist so lange aus.</string>
     <string name="players_call_over">Der Anruf ist beendet.</string>

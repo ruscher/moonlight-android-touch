@@ -19,9 +19,11 @@ final class SettingsPage extends Page {
     private static final int[] KEEP_WORDS = {R.string.players_keep_all, R.string.players_keep_30, R.string.players_keep_90};
 
     private final EditText name;
+    private final int kept;
 
     SettingsPage(PlayersView players) {
         super(players);
+        kept = hub.keepDays();
         LinearLayout column = scrolling();
         column.addView(Look.heading(context, R.string.players_your_name));
         name = Look.field(context, R.string.players_your_name, Protocol.MAX_NAME);
@@ -61,11 +63,18 @@ final class SettingsPage extends Page {
 
     @Override
     void lostFocus() {
-        left(); // the app may be closed from here
+        saveName(); // the app may be closed from here
     }
 
     @Override
     void left() {
+        saveName();
+        if (hub.keepDays() != kept) {
+            hub.profileChanged();
+        }
+    }
+
+    private void saveName() {
         String chosen = Protocol.cleanName(name.getText().toString());
         if (hub.enabled() && !chosen.isEmpty() && !chosen.equals(hub.name())) {
             hub.setName(chosen);

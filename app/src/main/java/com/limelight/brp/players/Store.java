@@ -36,12 +36,18 @@ final class Store implements AutoCloseable {
             "CREATE TABLE messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, conversation TEXT NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, author_name TEXT NOT NULL,"
                     + " text TEXT NOT NULL, at INTEGER NOT NULL, stored INTEGER NOT NULL, reply_to TEXT NOT NULL, state TEXT NOT NULL, UNIQUE(conversation, author, id))",
             "CREATE TABLE outbox(device TEXT NOT NULL, seq INTEGER NOT NULL REFERENCES messages(seq) ON DELETE CASCADE, PRIMARY KEY(device, seq))",
+            "CREATE TABLE invitations(group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE, device TEXT NOT NULL, PRIMARY KEY(group_id, device))",
+            "CREATE TABLE refusals(group_id TEXT NOT NULL, keeper TEXT NOT NULL, PRIMARY KEY(group_id, keeper))",
             "CREATE INDEX messages_by_conversation ON messages(conversation, seq)",
             "CREATE TABLE quiet(conversation TEXT PRIMARY KEY)",
     };
 
     /** State of a message of this person, then of someone else's. */
     static final String WAITING = "waiting", SENT = "sent", DELIVERED = "delivered", FAILED = "failed", UNREAD = "unread", SEEN = "seen";
+    /** Some people of the group have it, others still wait. */
+    static final String PARTLY = "partly";
+    /** Sent, but somebody of the group had no room left in the queue. */
+    static final String MISSED = "missed";
 
     private final SQLiteDatabase db;
 
@@ -148,6 +154,8 @@ final class Store implements AutoCloseable {
             }
             forgetConversation(device);
             db.execSQL("DELETE FROM outbox WHERE device=?", new Object[]{device});
+            db.execSQL("DELETE FROM invitations WHERE device=?", new Object[]{device});
+            db.execSQL("DELETE FROM refusals WHERE keeper=?", new Object[]{device});
         });
         emptyLog();
     }
@@ -193,6 +201,28 @@ final class Store implements AutoCloseable {
             values.put("owner", group.owner());
             db.insertOrThrow("groups", null, values);
         }
+    }
+
+    /** Remembers that {@code device} may join {@code group}, until it answers. */
+    void invite(String group, String device) {
+        db.execSQL("INSERT OR IGNORE INTO invitations VALUES(?,?)", new Object[]{group, device});
+    }
+
+    boolean invited(String group, String device) {
+        return count("SELECT COUNT(*) FROM invitations WHERE group_id=? AND device=?", group, device) > 0;
+    }
+
+    void endInvitation(String group, String device) {
+        db.execSQL("DELETE FROM invitations WHERE group_id=? AND device=?", new Object[]{group, device});
+    }
+
+    /** Remembers that {@code keeper} still has to hear that this device is not in {@code group}. */
+    void refuse(String group, String keeper) {
+        db.execSQL("INSERT OR IGNORE INTO refusals VALUES(?,?)", new Object[]{group, keeper});
+    }
+
+    boolean takeRefusal(String group, String keeper) {
+        return db.delete("refusals", "group_id=? AND keeper=?", new String[]{group, keeper}) > 0;
     }
 
     void removeGroup(String group) {
@@ -329,18 +359,31 @@ final class Store implements AutoCloseable {
         return count("SELECT COUNT(*) FROM outbox WHERE seq=" + seq) > 0;
     }
 
-    void retry(long seq, Collection<String> recipients) {
-        queue(seq, recipients);
-        setState(seq, WAITING);
+    boolean stillQueued(long seq, String device) {
+        return count("SELECT COUNT(*) FROM outbox WHERE device=? AND seq=" + seq, device) > 0;
     }
 
-    /** No longer authorized: nothing more leaves for {@code device}, in one conversation or, with null, in any. */
-    void stopDelivery(String device, String conversation) {
-        if (conversation == null) {
-            db.execSQL("DELETE FROM outbox WHERE device=?", new Object[]{device});
-        } else {
-            db.execSQL("DELETE FROM outbox WHERE device=? AND seq IN (SELECT seq FROM messages WHERE conversation=?)", new Object[]{device, conversation});
+    void retry(ChatMessage message, Collection<String> recipients) {
+        together(() -> {
+            queue(message.seq(), recipients);
+            setState(message.seq(), message.state());
+        });
+    }
+
+    /** No longer authorized: nothing more leaves for {@code device}, in one conversation or, with null, in any. The messages it will not get. */
+    List<Long> stopDelivery(String device, String conversation) {
+        List<Long> stopped = new ArrayList<>();
+        for (ChatMessage message : messages("SELECT m.* FROM messages m JOIN outbox o ON o.seq=m.seq WHERE o.device=?", device)) {
+            if (conversation == null || conversation.equals(message.conversation())) {
+                stopped.add(message.seq());
+            }
         }
+        together(() -> {
+            for (long seq : stopped) {
+                db.execSQL("DELETE FROM outbox WHERE device=? AND seq=?", new Object[]{device, seq});
+            }
+        });
+        return stopped;
     }
 
     // Housekeeping

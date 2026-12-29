@@ -79,6 +79,7 @@
     <string name="players_new_message">Nova mensagem</string>
     <string name="players_author_in_group">%1$s em %2$s</string>
     <string name="players_storage_failed">Não foi possível ler ou salvar as conversas. Verifique o espaço livre do celular.</string>
+    <string name="players_no_room">Não enviada: já há mensagens demais aguardando %1$s. Tente novamente depois que algumas forem entregues.</string>
     <string name="players_details">Detalhes</string>
     <string name="players_device">Aparelho</string>
     <string name="players_state">Estado</string>
@@ -104,6 +105,7 @@
     <string name="players_group_invited">%1$s convidou você para este grupo.</string>
     <string name="players_group_joining">Aguardando a pessoa que mantém o grupo.</string>
     <string name="players_group_ended">Você não está mais neste grupo. As mensagens ficam aqui até você limpá-las.</string>
+    <string name="players_keeper_blocked">Você bloqueou %1$s, que mantém este grupo. Nada pode ser enviado ou recebido.</string>
     <string name="players_join_group">Entrar no grupo</string>
     <string name="players_members">Membros</string>
     <string name="players_keeps_group">Mantém o grupo neste aparelho</string>
@@ -163,6 +165,7 @@
     <string name="players_camera_failed">Não foi possível usar a câmera. Outro aplicativo pode estar com ela aberta.</string>
     <string name="players_camera_denied">O Android não permite que este aplicativo use a câmera. Você pode permitir nas configurações do celular.</string>
     <string name="players_microphone_failed">O microfone parou de funcionar. Verifique-o e ligue-o de novo.</string>
+    <string name="players_speaker_failed">As vozes da chamada pararam. Verifique o alto-falante, depois saia da chamada e entre de novo.</string>
     <string name="players_microphone_denied">O Android não permite que este aplicativo use o microfone. Você continua ouvindo os outros. Dá para permitir nas configurações do celular.</string>
     <string name="players_sound_taken">Uma ligação ou outro aplicativo está usando o som. O microfone fica desligado até terminar.</string>
     <string name="players_call_over">A chamada terminou.</string>

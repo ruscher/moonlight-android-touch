@@ -39,7 +39,8 @@ outside it, so ending the stream keeps the call and ending the call keeps the st
 - A ringing call is posted once: posting it again makes Android 16 drop its heads-up.
   Messages have their own notification group, or a call is silenced with them.
 - The device key is in the Android Keystore; history is in `getNoBackupFilesDir()`.
-- org.webrtc is loaded at the first call.
+- org.webrtc is loaded at the first call, by one thread at a time (`RtcMedia.load`): two at
+  once end the process.
 - A call only borrows the sound. Music that starts plays lower beside it. A phone call
   takes it: the microphone closes, voices stop, and both come back afterwards.
 - A muted microphone is closed, not only silent: org.webrtc records for a line that has

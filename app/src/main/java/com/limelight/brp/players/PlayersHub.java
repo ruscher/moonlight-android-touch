@@ -88,6 +88,8 @@ public final class PlayersHub implements Players.Window {
     private final List<Listener> listeners = new ArrayList<>();
     private final Map<String, Picture> pictures = new HashMap<>();
     private final Map<String, Asked> requests = new LinkedHashMap<>();
+    /** What was typed and not sent, by conversation: its page goes away with the session. */
+    private final Map<String, String> drafts = new HashMap<>();
     private Players players;
     private Overview overview = Overview.empty(Overview.State.OFF, "");
     private CallView call = new CallView();
@@ -178,9 +180,9 @@ public final class PlayersHub implements Players.Window {
         profileChanged();
     }
 
+    /** Counts from {@link #profileChanged} on: a wrong choice would delete messages at once. */
     public void setKeepDays(int days) {
         saved.edit().putInt("keep_days", days).apply();
-        profileChanged();
     }
 
     public void setPreviews(boolean on) {
@@ -210,7 +212,7 @@ public final class PlayersHub implements Players.Window {
         }
     }
 
-    private void profileChanged() {
+    void profileChanged() {
         if (players != null) {
             players.setProfile(profile());
         }
@@ -419,6 +421,18 @@ public final class PlayersHub implements Players.Window {
 
     private static String key(String device, String kind) {
         return kind + ":" + device;
+    }
+
+    String draft(String conversation) {
+        return drafts.getOrDefault(conversation, "");
+    }
+
+    void keepDraft(String conversation, String text) {
+        if (text.isEmpty()) {
+            drafts.remove(conversation);
+        } else {
+            drafts.put(conversation, text);
+        }
     }
 
     /** The conversation in front of the person, "" for none. */
@@ -645,7 +659,7 @@ public final class PlayersHub implements Players.Window {
         if (view.state == CallView.State.IDLE) {
             screenConsent = null;
             int ended = PlayersWords.callEnded(view.ended);
-            if (before.state == CallView.State.RINGING && view.ended.equals("missed")) {
+            if (before.state == CallView.State.RINGING && (view.ended.equals("missed") || view.ended.equals("cancelled"))) {
                 String missed = context.getString(R.string.players_missed, before.withName);
                 each(listener -> listener.told(missed));
                 if (!onScreen()) {
@@ -694,6 +708,12 @@ public final class PlayersHub implements Players.Window {
     @Override
     public void storageFailed() {
         tell(R.string.players_storage_failed);
+    }
+
+    @Override
+    public void noRoom(String conversation) {
+        String words = context.getString(R.string.players_no_room, overview.nameOf(conversation));
+        each(listener -> listener.told(words));
     }
 
     @Override

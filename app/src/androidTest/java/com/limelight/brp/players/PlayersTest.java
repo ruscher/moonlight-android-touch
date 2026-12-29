@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
+import android.database.sqlite.SQLiteDatabase;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -42,6 +43,31 @@ public class PlayersTest {
         }
     }
 
+    /** {@code device} again, after its program was closed. */
+    private Device back(Device device) {
+        Device back = new Device(device.name, device.overview.port());
+        devices.add(back);
+        return back.start();
+    }
+
+    /** A group of Ana's that Bia and Caio are in. */
+    private static String group(Device ana, Device bia, Device caio) {
+        ana.befriend(bia);
+        ana.befriend(caio);
+        ana.players.createGroup("Friday", List.of(bia.id(), caio.id()));
+        for (Device guest : List.of(bia, caio)) {
+            until("the invitation arrives", () -> guest.overview.groups().size() == 1);
+            guest.players.answerGroup(guest.overview.groups().get(0).id(), true);
+        }
+        String group = ana.overview.groups().get(0).id();
+        until("everyone is in", () -> bia.overview.group(group).members().size() == 3 && caio.overview.group(group).members().size() == 3);
+        return group;
+    }
+
+    private static void inState(Device device, String group, String state) {
+        until(device.name + " is " + state, 30, () -> device.overview.group(group) != null && device.overview.group(group).state().equals(state));
+    }
+
     private Device device(String name) {
         Device device = new Device(name);
         device.forget();
@@ -70,17 +96,17 @@ public class PlayersTest {
         Device ana = device("Ana"), bia = device("Bia");
         ana.befriend(bia);
         String text = "Olá 👋🏽 שלום\n<b>not bold</b>";
-        ana.players.write(bia.id(), text, "");
+        ana.write(bia.id(), text, "");
         until("it is delivered", () -> ana.messages(bia.id()).get(0).state().equals("delivered"));
         assertEquals(text, bia.arrived.get(0).text());
-        bia.players.write(ana.id(), "answer", bia.arrived.get(0).id());
+        bia.write(ana.id(), "answer", bia.arrived.get(0).id());
         until("the answer arrives", () -> !ana.arrived.isEmpty());
         assertEquals(ana.messages(bia.id()).get(0).id(), ana.arrived.get(0).replyTo());
 
         int port = bia.overview.port();
         bia.stop();
         until("she is away", () -> !ana.online(bia.id()));
-        ana.players.write(bia.id(), "for later", "");
+        ana.write(bia.id(), "for later", "");
         until("it waits", () -> ana.messages(bia.id()).size() == 3);
         assertEquals("waiting", ana.messages(bia.id()).get(2).state());
         Device back = new Device("Bia", port);
@@ -101,13 +127,13 @@ public class PlayersTest {
         List<String> said = new ArrayList<>();
         for (int i = 1; i < Store.MAX_QUEUED; i++) {
             said.add("message " + i);
-            ana.players.write(bia.id(), "message " + i, "");
+            ana.write(bia.id(), "message " + i, "");
         }
         Device back = new Device("Bia", port);
         devices.add(back);
         back.start();
         until("she is back", 30, () -> ana.online(bia.id()));
-        ana.players.write(bia.id(), "and one more", "");
+        ana.write(bia.id(), "and one more", "");
         said.add("and one more");
         until("everything arrives", 60, () -> back.arrived.size() >= said.size());
         List<String> arrived = new ArrayList<>();
@@ -123,7 +149,7 @@ public class PlayersTest {
         ana.befriend(bia);
         ana.players.removePlayer(bia.id());
         until("she is told", () -> "removed".equals(bia.overview.player(ana.id()).problem()));
-        bia.players.write(ana.id(), "still there?", "");
+        bia.write(ana.id(), "still there?", "");
         bia.players.networkChanged();
         until("it waits", () -> bia.messages(ana.id()).size() == 1);
         until("she is gone from the list", () -> ana.overview.players().isEmpty());
@@ -133,23 +159,153 @@ public class PlayersTest {
     @Test
     public void groupsPassMessagesOnAndForgetRemovedMembers() {
         Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
-        ana.befriend(bia);
-        ana.befriend(caio);
-        ana.players.createGroup("Friday", List.of(bia.id(), caio.id()));
-        for (Device guest : List.of(bia, caio)) {
-            until("the invitation arrives", () -> guest.overview.groups().size() == 1);
-            guest.players.answerGroup(guest.overview.groups().get(0).id(), true);
-        }
-        String group = ana.overview.groups().get(0).id();
-        until("everyone is in", () -> bia.overview.group(group).members().size() == 3 && caio.overview.group(group).members().size() == 3);
-        bia.players.write(group, "hello all", "");
+        String group = group(ana, bia, caio);
+        bia.write(group, "hello all", "");
         until("it reaches both", () -> !ana.arrived.isEmpty() && !caio.arrived.isEmpty());
         assertEquals("Bia", caio.arrived.get(0).authorName());
         ana.players.removeFromGroup(group, caio.id());
         until("he is out", () -> caio.overview.group(group).state().equals(Group.ENDED));
-        ana.players.write(group, "without Caio", "");
+        ana.write(group, "without Caio", "");
         until("it reaches Bia", () -> bia.arrived.size() == 1);
         assertEquals(1, caio.arrived.size());
+    }
+
+    @Test
+    public void aRemovedMemberCanComeBack() {
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        String group = group(ana, bia, caio);
+        bia.write(group, "before", "");
+        until("it reaches Caio", () -> caio.arrived.size() == 1);
+        ana.players.removeFromGroup(group, caio.id());
+        inState(caio, group, Group.ENDED);
+        ana.players.inviteToGroup(group, List.of(caio.id()));
+        inState(caio, group, Group.INVITED);
+        caio.players.answerGroup(group, false);
+        inState(caio, group, Group.ENDED);
+
+        caio.stop();
+        until("he is away", () -> !ana.online(caio.id()));
+        ana.players.inviteToGroup(group, List.of(caio.id()));
+        Device again = back(caio);
+        inState(again, group, Group.INVITED);
+        again.players.answerGroup(group, true);
+        inState(again, group, Group.JOINED);
+        assertEquals("what was said while in the group stays", "before", again.messages(group).get(0).text());
+
+        again.stop();
+        until("he is away", () -> !ana.online(caio.id()));
+        ana.players.removeFromGroup(group, caio.id());
+        ana.players.inviteToGroup(group, List.of(caio.id()));
+        inState(back(again), group, Group.INVITED);
+    }
+
+    @Test
+    public void anInvitationToAGroupOutlivesARestart() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        ana.players.createGroup("Friday", List.of(bia.id()));
+        until("the invitation arrives", () -> bia.overview.groups().size() == 1);
+        String group = bia.overview.groups().get(0).id();
+        ana.stop();
+        until("she is away", () -> !bia.online(ana.id()));
+        bia.players.answerGroup(group, true);
+        back(ana);
+        inState(bia, group, Group.JOINED);
+    }
+
+    @Test
+    public void aRefusedGroupDoesNotAskAgain() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        ana.players.createGroup("Friday", List.of(bia.id()));
+        until("the invitation arrives", () -> bia.overview.groups().size() == 1);
+        String group = bia.overview.groups().get(0).id();
+        ana.stop();
+        until("she is away", () -> !bia.online(ana.id()));
+        bia.players.answerGroup(group, false);
+        until("it is gone", () -> bia.overview.groups().isEmpty());
+        Device again = back(ana);
+        again.write(bia.id(), "after the invitation", "");
+        until("it is delivered", 30, () -> again.messages(bia.id()).get(0).state().equals(Store.DELIVERED));
+        assertTrue(bia.overview.groups().isEmpty());
+        again.players.inviteToGroup(group, List.of(bia.id()));
+        inState(bia, group, Group.INVITED);
+    }
+
+    @Test
+    public void blockingWithdrawsAnInvitationAndSettlesWhatWaited() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        ana.players.createGroup("Friday", List.of(bia.id()));
+        until("the invitation arrives", () -> bia.overview.groups().size() == 1);
+        String group = bia.overview.groups().get(0).id();
+        bia.stop();
+        until("she is away", () -> !ana.online(bia.id()));
+        ana.write(bia.id(), "are you there?", "");
+        ana.players.block(bia.id(), true);
+        until("it was not sent", () -> ana.messages(bia.id()).get(0).state().equals(Store.FAILED));
+        ana.players.block(bia.id(), false);
+        ana.players.writeAgain(ana.messages(bia.id()).get(0).seq());
+        Device again = back(bia);
+        until("it arrives", 30, () -> again.arrived.size() == 1);
+        again.players.answerGroup(group, true);
+        until("the group is over", () -> again.overview.group(group) == null);
+        assertEquals(1, ana.overview.group(group).members().size());
+    }
+
+    @Test
+    public void aMemberAwayForTooLongDoesNotSilenceTheGroup() {
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        String group = group(ana, bia, caio);
+        caio.stop();
+        until("he is away", () -> !ana.online(caio.id()));
+        for (int i = 0; i < Store.MAX_QUEUED; i++) {
+            ana.write(caio.id(), "message " + i, "");
+        }
+        ana.players.write(caio.id(), "one too many", "", kept -> assertTrue(kept));
+        until("there is no room", 30, () -> ana.full.equals(List.of(caio.id())));
+        List<ChatMessage> page = ana.messages(caio.id());
+        ana.players.writeAgain(page.get(page.size() - 1).seq());
+        until("there is still none", () -> ana.full.size() == 2);
+        ana.write(group, "from Ana", "");
+        bia.write(group, "from Bia", "");
+        until("the others go on", () -> bia.arrived.size() == 1 && ana.arrived.size() == 1);
+        until("Caio missed it", () -> ana.messages(group).get(0).state().equals(Store.MISSED));
+        Device again = back(caio);
+        until("he gets what waited", 60, () -> again.arrived.size() == Store.MAX_QUEUED);
+    }
+
+    @Test
+    public void aMemberIsToldApartFromWhoNeverGetsAMessage() {
+        Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
+        String group = group(ana, bia, caio);
+        caio.stop();
+        until("he is away", () -> !ana.online(caio.id()));
+        ana.write(group, "to both", "");
+        until("Bia has it", () -> ana.messages(group).get(0).state().equals(Store.PARTLY));
+        ana.players.removeFromGroup(group, caio.id());
+        until("nobody else will get it", () -> ana.messages(group).get(0).state().equals(Store.DELIVERED));
+        bia.players.block(ana.id(), true);
+        until("she is blocked", () -> bia.overview.player(ana.id()).player().blocked());
+        List<Boolean> kept = new java.util.concurrent.CopyOnWriteArrayList<>();
+        bia.players.write(group, "anyone?", "", kept::add);
+        until("it is refused", () -> !kept.isEmpty());
+        assertEquals(List.of(false), kept);
+    }
+
+    @Test
+    public void aShorterTimeToKeepMessagesCountsAtOnce() {
+        Device ana = device("Ana"), bia = device("Bia");
+        ana.befriend(bia);
+        ana.write(bia.id(), "old", "");
+        until("it arrives", () -> bia.arrived.size() == 1);
+        try (SQLiteDatabase file = SQLiteDatabase.openDatabase(bia.file.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+            file.execSQL("UPDATE messages SET stored=stored-" + 31L * 24 * 60 * 60 * 1000);
+        }
+        bia.changed.clear();
+        bia.players.setProfile(new Players.Profile("Bia", "phone", 30, false));
+        until("its page is told", () -> bia.changed.contains(ana.id()));
+        assertTrue(bia.messages(ana.id()).isEmpty());
     }
 
     @Test
@@ -219,15 +375,7 @@ public class PlayersTest {
     public void oneLeavesAndTheOthersGoOnTalking() {
         assumeTrue("three microphones in one phone", Build.VERSION.SDK_INT >= 29);
         Device ana = device("Ana"), bia = device("Bia"), caio = device("Caio");
-        ana.befriend(bia);
-        ana.befriend(caio);
-        ana.players.createGroup("Friday", List.of(bia.id(), caio.id()));
-        for (Device guest : List.of(bia, caio)) {
-            until("the invitation arrives", () -> guest.overview.groups().size() == 1);
-            guest.players.answerGroup(guest.overview.groups().get(0).id(), true);
-        }
-        String group = ana.overview.groups().get(0).id();
-        until("everyone is in", () -> bia.overview.group(group).members().size() == 3 && caio.overview.group(group).members().size() == 3);
+        String group = group(ana, bia, caio);
         ana.players.callGroup(group, false);
         for (Device guest : List.of(bia, caio)) {
             until("it rings", () -> guest.call.state == State.RINGING);

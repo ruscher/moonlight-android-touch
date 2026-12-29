@@ -122,7 +122,7 @@ final class RtcMedia implements Media {
         if (factory != null) {
             return;
         }
-        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions());
+        load(context);
         egl = EglBase.create();
         Speech own = new Speech(speaking -> loop.post(() -> reports.speaking("", speaking)));
         ownSpeech = own;
@@ -152,6 +152,27 @@ final class RtcMedia implements Media {
                         loop.post(RtcMedia.this::microphoneFailed);
                     }
                 })
+                .setAudioTrackErrorCallback(new JavaAudioDeviceModule.AudioTrackErrorCallback() {
+                    @Override
+                    public void onWebRtcAudioTrackInitError(String message) {
+                        failed(message);
+                    }
+
+                    @Override
+                    public void onWebRtcAudioTrackStartError(JavaAudioDeviceModule.AudioTrackStartErrorCode code, String message) {
+                        failed(message);
+                    }
+
+                    @Override
+                    public void onWebRtcAudioTrackError(String message) {
+                        failed(message);
+                    }
+
+                    private void failed(String message) {
+                        LimeLog.warning("Players: speaker: " + message);
+                        loop.post(() -> reports.sourceEnded("speaker", "failed"));
+                    }
+                })
                 .createAudioDeviceModule();
         PeerConnectionFactory.Options options = new PeerConnectionFactory.Options();
         options.networkIgnoreMask = PeerConnectionFactory.Options.ADAPTER_TYPE_LOOPBACK | PeerConnectionFactory.Options.ADAPTER_TYPE_CELLULAR;
@@ -161,6 +182,11 @@ final class RtcMedia implements Media {
                 .createPeerConnectionFactory();
         voiceSource = factory.createAudioSource(new MediaConstraints());
         voice = factory.createAudioTrack("voice", voiceSource);
+    }
+
+    /** WebRTC ends the process when two threads load it for the first time at once. */
+    private static synchronized void load(Context context) {
+        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions());
     }
 
     /**

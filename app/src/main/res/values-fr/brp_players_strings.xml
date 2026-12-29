@@ -79,6 +79,7 @@
     <string name="players_new_message">Nouveau message</string>
     <string name="players_author_in_group">%1$s dans %2$s</string>
     <string name="players_storage_failed">Les conversations n’ont pas pu être lues ou enregistrées. Vérifiez l’espace libre du téléphone.</string>
+    <string name="players_no_room">Non envoyé : trop de messages attendent déjà pour %1$s. Réessayez quand certains auront été remis.</string>
     <string name="players_details">Détails</string>
     <string name="players_device">Appareil</string>
     <string name="players_state">État</string>
@@ -104,6 +105,7 @@
     <string name="players_group_invited">%1$s vous a invité dans ce groupe.</string>
     <string name="players_group_joining">En attente de la personne qui gère le groupe.</string>
     <string name="players_group_ended">Vous n’êtes plus dans ce groupe. Ses messages restent ici jusqu’à ce que vous les effaciez.</string>
+    <string name="players_keeper_blocked">Vous avez bloqué %1$s, qui gère ce groupe. Rien ne peut être envoyé ni reçu.</string>
     <string name="players_join_group">Rejoindre le groupe</string>
     <string name="players_members">Membres</string>
     <string name="players_keeps_group">Gère le groupe sur cet appareil</string>
@@ -163,6 +165,7 @@
     <string name="players_camera_failed">La caméra n’a pas pu être utilisée. Une autre appli l’utilise peut-être.</string>
     <string name="players_camera_denied">Android n’autorise pas cette appli à utiliser la caméra. Vous pouvez l’autoriser dans les réglages du téléphone.</string>
     <string name="players_microphone_failed">Le micro ne fonctionne plus. Vérifiez-le et réactivez-le.</string>
+    <string name="players_speaker_failed">Les voix de l’appel se sont arrêtées. Vérifiez le haut-parleur, puis quittez l’appel et rejoignez-le à nouveau.</string>
     <string name="players_microphone_denied">Android n’autorise pas cette appli à utiliser le micro. Vous entendez toujours les autres. Vous pouvez l’autoriser dans les réglages du téléphone.</string>
     <string name="players_sound_taken">Un appel ou une autre appli utilise le son. Le micro est coupé jusqu’à la fin.</string>
     <string name="players_call_over">L’appel est terminé.</string>

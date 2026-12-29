@@ -134,6 +134,21 @@ final class CallHost {
         return rang;
     }
 
+    /**
+     * Lets {@code callee} in at its own wish. It takes part in no call now: a place it still has is from before
+     * it was lost. A call that nobody else had joined ends here, for a new one.
+     */
+    boolean enter(String call, Callee callee) {
+        Hosted hosted = calls.get(call);
+        if (hosted != null && hosted.members.containsKey(callee.id)) {
+            remove(hosted, hosted.members.get(callee.id), "", false);
+            if (hosted.joined().isEmpty()) {
+                end(hosted, "ended");
+            }
+        }
+        return add(call, callee);
+    }
+
     boolean hosts(String call) {
         return calls.containsKey(call);
     }

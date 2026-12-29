@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -119,7 +120,7 @@ public class StreamPlayersTest {
 
         instrumentation.sendKeySync(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W));
         assertEquals(List.of("down W"), take());
-        friend.players.write(me, "look behind you", "");
+        friend.write(me, "look behind you", "");
         until("the message arrives", () -> hub.overview().unreadCount() == 1);
         tap(find(view -> view.isShown() && view instanceof TextView label && label.getText().toString().contains("1 new message")));
         tap(R.string.players_back);
@@ -148,6 +149,74 @@ public class StreamPlayersTest {
         SystemClock.sleep(1500);
         assertEquals("the call goes on without the game", State.ACTIVE, hub.call().state);
         assertTrue(friend.connected(me));
+    }
+
+    @Test
+    public void aCallGivenUpIsToldAsMissed() {
+        List<String> told = new CopyOnWriteArrayList<>();
+        PlayersHub.Listener listener = new PlayersHub.Listener() {
+            @Override
+            public void told(String text) {
+                told.add(text);
+            }
+        };
+        instrumentation.runOnMainSync(() -> hub.add(listener));
+        friend.players.call(hub.overview().myId(), false);
+        until("it rings", () -> hub.call().state == State.RINGING);
+        friend.players.leaveCall();
+        until("it is told", () -> told.contains(instrumentation.getTargetContext().getString(R.string.players_missed, "Friend")));
+        instrumentation.runOnMainSync(() -> hub.remove(listener));
+    }
+
+    @Test
+    public void whatWasTypedOutlivesTheSession() {
+        AtomicReference<PlayersView> view = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> {
+            view.set(new PlayersView(stream.game, new PlayersView.Host() {
+                @Override
+                public Activity activity() {
+                    return stream.game;
+                }
+
+                @Override
+                public void close() {
+                }
+
+                @Override
+                public boolean overGame() {
+                    return false;
+                }
+
+                @Override
+                public void fill(boolean all) {
+                }
+            }));
+            stream.game.addContentView(view.get(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            view.get().showConversation(friend.id());
+        });
+        EditText field = field();
+        instrumentation.runOnMainSync(() -> field.setText("for later"));
+        instrumentation.runOnMainSync(() -> {
+            hub.turnOff();
+            hub.turnOn(null);
+        });
+        until("Players is on again", 30, () -> hub.overview().state() == Overview.State.ON);
+        instrumentation.runOnMainSync(() -> view.get().showConversation(friend.id()));
+        assertEquals("for later", field().getText().toString());
+        until("they are connected", 30, () -> friend.online(hub.overview().myId()));
+        tap(R.string.players_send);
+        until("it arrives", () -> !friend.arrived.isEmpty());
+        until("the field is empty", () -> field().length() == 0);
+    }
+
+    /** The place to write in the conversation that is open. */
+    private EditText field() {
+        AtomicReference<View> field = new AtomicReference<>();
+        until("a place to write", () -> {
+            field.set(find(view -> view instanceof EditText && view.isShown()));
+            return field.get() != null;
+        });
+        return (EditText) field.get();
     }
 
     @Test

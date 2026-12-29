@@ -39,7 +39,7 @@ final class ConversationPage extends Page {
     private final ImageButton send;
     private ImageButton voice, video;
     private int limit = PAGE;
-    private boolean all, reading;
+    private boolean all, reading, sending, canWrite;
     private ChatMessage answered;
 
     ConversationPage(PlayersView players, String conversation) {
@@ -130,6 +130,8 @@ final class ConversationPage extends Page {
                 typed();
             }
         });
+        field.setText(hub.draft(conversation));
+        field.setSelection(field.length());
         line.addView(field, Look.rest());
         line.addView(send);
         column.addView(line);
@@ -204,11 +206,19 @@ final class ConversationPage extends Page {
                 default -> 0;
             };
             Overview.PlayerView owner = overview.player(group.owner());
+            if (why == 0 && owner != null && owner.player().blocked()) {
+                why = R.string.players_keeper_blocked;
+            }
             canCall = why == 0 && (group.owner().equals(overview.myId()) || owner != null && owner.online());
         }
         closed.setVisibility(why != 0 ? View.VISIBLE : View.GONE);
         if (why != 0) {
-            closed.setText(why == R.string.players_group_invited ? context.getString(why, overview.nameOf(group.owner())) : context.getString(why));
+            boolean names = why == R.string.players_group_invited || why == R.string.players_keeper_blocked;
+            closed.setText(names ? context.getString(why, overview.nameOf(group.owner())) : context.getString(why));
+        }
+        if (canWrite != (why == 0)) {
+            canWrite = why == 0;
+            messages.notifyDataSetChanged();
         }
         line.setVisibility(why != 0 ? View.GONE : View.VISIBLE);
         invited.setVisibility(group != null && group.state().equals(Group.INVITED) ? View.VISIBLE : View.GONE);
@@ -255,9 +265,10 @@ final class ConversationPage extends Page {
     }
 
     private void typed() {
+        hub.keepDraft(conversation, field.getText().toString());
         String text = Protocol.cleanText(field.getText().toString());
         boolean tooLong = text.codePointCount(0, text.length()) > Protocol.MAX_TEXT;
-        boolean ready = !text.isEmpty() && !tooLong;
+        boolean ready = !text.isEmpty() && !tooLong && !sending;
         send.setEnabled(ready);
         send.setAlpha(ready ? 1 : 0.4f);
         field.setError(tooLong ? context.getString(R.string.players_too_long) : null);
@@ -267,10 +278,23 @@ final class ConversationPage extends Page {
         if (!send.isEnabled() || line.getVisibility() != View.VISIBLE) {
             return;
         }
-        hub.players().write(conversation, field.getText().toString(), answered != null ? answered.id() : "");
-        field.setText("");
-        reply(null);
-        list.setSelection(messages.getCount());
+        String text = field.getText().toString();
+        sending = true;
+        typed();
+        hub.players().write(conversation, text, answered != null ? answered.id() : "", kept -> sent(text, kept));
+    }
+
+    /** Takes what was sent out of the field, but not what was typed after it; keeps all of it when it is stored nowhere. */
+    private void sent(String text, boolean kept) {
+        sending = false;
+        if (kept) {
+            reply(null);
+            if (field.getText().toString().startsWith(text)) {
+                field.getText().delete(0, text.length());
+            }
+            list.setSelection(messages.getCount());
+        }
+        typed();
     }
 
     private void reply(ChatMessage message) {
@@ -407,7 +431,7 @@ final class ConversationPage extends Page {
             text.setText(message.text());
             String time = DateUtils.formatDateTime(context, message.at(), DateUtils.FORMAT_SHOW_TIME);
             foot.setText(mine ? context.getString(R.string.players_joined_by_dot, time, context.getString(PlayersWords.messageState(message))) : time);
-            again.setVisibility(mine && message.state().equals(Store.FAILED) ? View.VISIBLE : View.GONE);
+            again.setVisibility(canWrite && mine && message.state().equals(Store.FAILED) ? View.VISIBLE : View.GONE);
             bubble.setBackground(Look.filled(context, mine ? R.color.brp_chip : R.color.brp_surface_elevated, 16));
             LinearLayout.LayoutParams place = Look.small();
             place.gravity = mine ? Gravity.END : Gravity.START;

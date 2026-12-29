@@ -162,6 +162,7 @@ final class CallClient {
     void present(Collection<String> audience) {
         if (view.state == State.ACTIVE) {
             this.audience = audience == null ? null : new HashSet<>(audience);
+            updateViewers(); // at once, also when the host cannot be reached
             tellHost("call.stage", "on", true);
         }
     }

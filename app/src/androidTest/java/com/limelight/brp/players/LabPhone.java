@@ -79,9 +79,9 @@ public class LabPhone {
             case "camera on" -> phone.players.setCamera(true);
             case "camera off" -> phone.players.setCamera(false);
             case "watch" -> phone.players.watch(true);
-            case "who speaks" -> phone.players.write(friend, phone.speaking.contains(friend) ? "you" : "nobody", id);
-            case "count screen" -> phone.players.write(friend, count(Picture.SCREEN), id);
-            case "count camera" -> phone.players.write(friend, count(Picture.CAMERA), id);
+            case "who speaks" -> phone.write(friend, phone.speaking.contains(friend) ? "you" : "nobody", id);
+            case "count screen" -> phone.write(friend, count(Picture.SCREEN), id);
+            case "count camera" -> phone.write(friend, count(Picture.CAMERA), id);
             case "statistics" -> phone.players.statistics(report -> {
                 StringBuilder text = new StringBuilder();
                 for (RTCStats each : report.getStatsMap().values()) {
@@ -91,9 +91,9 @@ public class LabPhone {
                         text.append(each.getType()).append(' ').append(now).append('\n');
                     }
                 }
-                phone.players.write(friend, text.toString(), id);
+                phone.write(friend, text.toString(), id);
             });
-            default -> phone.players.write(friend, "heard: " + order, id);
+            default -> phone.write(friend, "heard: " + order, id);
         }
     }
 

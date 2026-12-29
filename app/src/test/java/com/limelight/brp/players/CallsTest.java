@@ -358,6 +358,42 @@ public class CallsTest {
     }
 
     @Test
+    public void someoneIsLeftOutWhileTheHostCannotBeReached() {
+        talk(ana, bia);
+        bia.client.present(null);
+        run();
+        ana.client.watch(true);
+        run();
+        assertEquals(Set.of(ana.id), bia.media.viewers);
+        bia.away.add(ana.id);
+        bia.client.present(List.of());
+        assertEquals(Set.of(), bia.media.viewers);
+    }
+
+    @Test
+    public void whoLostTheCallEntersItAgain() {
+        talk(ana, bia, caio);
+        String call = ana.view.call;
+        assertTrue("a place that was lost is given back", ana.host.enter(call, caio.callee));
+        run();
+        assertEquals(call, ana.view.call);
+        assertEquals(2, ana.view.members.size());
+        assertTrue(ana.connected(1) && bia.connected(1));
+        assertFalse(ana.view.member(caio.id).joined());
+    }
+
+    @Test
+    public void aCallThatOnlyItsLostStarterHadJoinedEnds() {
+        ana.call(bia);
+        run();
+        String call = ana.view.call;
+        assertFalse(ana.host.enter(call, ana.callee));
+        run();
+        assertFalse(ana.host.hosts(call));
+        assertEquals("cancelled", bia.view.ended);
+    }
+
+    @Test
     public void aScreenShownAgainIsChosenAgain() {
         talk(ana, bia);
         ana.client.present(null);

@@ -30,7 +30,7 @@ public final class PlayersWords {
     public static int messageState(ChatMessage message) {
         return switch (message.state()) {
             case Store.WAITING -> R.string.players_waiting;
-            case Store.SENT -> R.string.players_sent;
+            case Store.SENT, Store.PARTLY, Store.MISSED -> R.string.players_sent;
             case Store.DELIVERED -> R.string.players_delivered;
             default -> R.string.players_not_sent;
         };
@@ -74,6 +74,7 @@ public final class PlayersWords {
         return switch (kind) {
             case Picture.CAMERA -> reason.equals("missing") ? R.string.players_no_camera : R.string.players_camera_failed;
             case Picture.SCREEN -> reason.equals("failed") ? R.string.players_screen_failed : R.string.players_screen_closed;
+            case "speaker" -> R.string.players_speaker_failed;
             default -> R.string.players_microphone_failed;
         };
     }
