@@ -27,6 +27,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -101,23 +102,47 @@ public class PlayersTest {
         assertEquals("one friend each", 1, ana.overview.players().size());
     }
 
+    /** Given up while the other device is still being reached, which here waits for it. */
     @Test
-    public void anInvitationGivenUpAtOnceAsksNobody() {
+    public void anInvitationGivenUpAsksNobody() throws Exception {
         Device ana = device("Ana"), bia = device("Bia");
+        Protocol.Invite invite = Protocol.Invite.fromUri(ana.invitation());
         List<String> done = new CopyOnWriteArrayList<>();
-        bia.players.acceptInvite(ana.invitation(), new Players.Redeemed() {
-            @Override
-            public void waiting(String name, String code) {
-            }
+        try (ServerSocket between = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            String address = "127.0.0.1:" + between.getLocalPort();
+            bia.players.acceptInvite(new Protocol.Invite(invite.id(), invite.secret(), invite.device(), "Ana", List.of(address), invite.expires()).toUri(), new Players.Redeemed() {
+                @Override
+                public void waiting(String name, String code) {
+                }
 
-            @Override
-            public void done(String device, String reason) {
-                done.add(device);
+                @Override
+                public void done(String device, String reason) {
+                    done.add(device);
+                }
+            });
+            try (Socket near = between.accept(); Socket far = new Socket("127.0.0.1", ana.overview.port())) {
+                bia.players.cancelInvite();
+                SystemClock.sleep(500);
+                carry(near, far);
+                carry(far, near);
+                SystemClock.sleep(3000);
             }
-        });
-        bia.players.cancelInvite();
-        SystemClock.sleep(3000);
+        }
         assertTrue("nobody is asked", ana.asked.isEmpty() && done.isEmpty() && bia.overview.players().isEmpty());
+    }
+
+    private static void carry(Socket from, Socket to) {
+        new Thread(() -> {
+            byte[] some = new byte[4096];
+            try {
+                for (int read = from.getInputStream().read(some); read >= 0; read = from.getInputStream().read(some)) {
+                    to.getOutputStream().write(some, 0, read);
+                }
+                to.shutdownOutput();
+            } catch (IOException e) {
+                // One of the two ends closed: nothing more to carry.
+            }
+        }).start();
     }
 
     @Test
