@@ -71,7 +71,8 @@ public final class Protocol {
     private static final Check FLAG = value -> value instanceof Boolean;
     private static final Check NUMBER = value -> (value instanceof Integer || value instanceof Long)
             && ((Number) value).longValue() >= 0 && ((Number) value).longValue() < 1L << 53;
-    private static final Check OBJECT = value -> value instanceof JSONObject;
+    /** Addresses come only as ice signals, where each is checked, never inside a description. */
+    private static final Check SIGNAL = value -> value instanceof JSONObject body && !body.optString("sdp").contains("candidate:");
     private static final Check NAME = text(MAX_NAME, false);
     private static final Check DEVICE_NAME = text(MAX_NAME, true);
     private static final Check PERSON = value -> value instanceof JSONObject person && DEVICE.accepts(person.opt("id"))
@@ -111,7 +112,7 @@ public final class Protocol {
         message("call.self", "call", ITEM, "muted", FLAG, "camera", FLAG);
         message("call.stage", "call", ITEM, "on", FLAG);
         message("call.roster", "call", ITEM, "rev", NUMBER, "members", list(MEMBER, MAX_MEMBERS), "?presenter", DEVICE);
-        message("call.signal", "call", ITEM, "peer", DEVICE, "kind", TOKEN, "gen", NUMBER, "body", OBJECT);
+        message("call.signal", "call", ITEM, "peer", DEVICE, "kind", TOKEN, "gen", NUMBER, "body", SIGNAL);
         message("call.end", "call", ITEM, "reason", TOKEN);
     }
 
