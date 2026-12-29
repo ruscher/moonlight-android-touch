@@ -26,6 +26,11 @@ import com.limelight.brp.ModifierKeys.Modifier;
 import com.limelight.brp.PullDownGesture;
 import com.limelight.brp.QualityPresets;
 import com.limelight.brp.StreamStats;
+import com.limelight.brp.players.CallView;
+import com.limelight.brp.players.ChatMessage;
+import com.limelight.brp.players.Overview;
+import com.limelight.brp.players.PlayersHub;
+import com.limelight.brp.players.PlayersWords;
 
 import java.util.Locale;
 
@@ -46,8 +51,8 @@ import java.util.Locale;
  * only when the host offers two or more monitor entries.
  */
 public class StreamControlCenter {
-    private static final int TAB_QUICK = 0, TAB_KEYBOARD = 1, TAB_CONTROLLER = 2,
-            TAB_DISPLAY = 3, TAB_VIDEO = 4, TAB_SESSION = 5;
+    private static final int TAB_QUICK = 0, TAB_PLAYERS = 1, TAB_KEYBOARD = 2, TAB_CONTROLLER = 3,
+            TAB_DISPLAY = 4, TAB_VIDEO = 5, TAB_SESSION = 6;
 
     private final Activity activity;
     private final StreamSession session;
@@ -59,7 +64,7 @@ public class StreamControlCenter {
     private final ScrollView scroll;
     private final TextView subtitle;
     private final TextView qualityPill;
-    private final TextView[] tabs = new TextView[6];
+    private final TextView[] tabs = new TextView[7];
     private final View handle;
 
     private boolean open;
@@ -159,7 +164,7 @@ public class StreamControlCenter {
         tabScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout tabRow = new LinearLayout(activity);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        int[] tabNames = {R.string.brp_tab_quick, R.string.brp_tab_keyboard, R.string.brp_tab_controller,
+        int[] tabNames = {R.string.brp_tab_quick, R.string.players_title, R.string.brp_tab_keyboard, R.string.brp_tab_controller,
                 R.string.brp_tab_display, R.string.brp_tab_video, R.string.brp_tab_session};
         for (int i = 0; i < tabs.length; i++) {
             final int index = i;
@@ -171,6 +176,7 @@ public class StreamControlCenter {
             tabRow.addView(t, tlp);
             tabs[i] = t;
         }
+        tabs[TAB_PLAYERS].setVisibility(PlayersHub.supported() ? View.VISIBLE : View.GONE);
         tabScroll.addView(tabRow);
         LinearLayout.LayoutParams tslp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -323,6 +329,29 @@ public class StreamControlCenter {
         }
     }
 
+    /** The call or the messages changed. */
+    public void onPlayersChanged() {
+        if (!open || currentTab != TAB_PLAYERS) {
+            return;
+        }
+        int at = content.getFocusables(View.FOCUS_FORWARD).indexOf(content.findFocus()), read = scroll.getScrollY();
+        CharSequence label = at >= 0 && content.findFocus() instanceof TextView button ? button.getText() : null;
+        selectTab(TAB_PLAYERS);
+        scroll.scrollTo(0, read);
+        if (label == null) {
+            return;
+        }
+        // A controller stays on the button it was on, which may have another place or another name.
+        java.util.List<View> buttons = content.getFocusables(View.FOCUS_FORWARD);
+        View next = buttons.get(Math.min(at, buttons.size() - 1));
+        for (View each : buttons) {
+            if (label.toString().contentEquals(((TextView) each).getText())) {
+                next = each;
+            }
+        }
+        next.requestFocus();
+    }
+
     private void applySafeInsets() {
         int w = activity.getWindow().getDecorView().getWidth();
         int max = BrpUi.dp(activity, 760);
@@ -357,6 +386,7 @@ public class StreamControlCenter {
         vQuality = vLatency = vResolution = vFps = vCodec = vDecode = vDrops = vHost = null;
         switch (index) {
             case TAB_QUICK: buildQuick(); break;
+            case TAB_PLAYERS: buildPlayers(); break;
             case TAB_KEYBOARD: buildKeyboard(); break;
             case TAB_CONTROLLER: buildController(); break;
             case TAB_DISPLAY: buildDisplay(); break;
@@ -957,6 +987,57 @@ public class StreamControlCenter {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         alp.topMargin = BrpUi.dp(activity, 8);
         content.addView(apply, alp);
+    }
+
+    // ------------------------------------------------------------------ Players
+
+    /** The call in one tap; writing and everything else in the panel beside the game. */
+    private void buildPlayers() {
+        PlayersHub hub = PlayersHub.get(activity);
+        CallView call = hub.call();
+        FlowLayout f = flow();
+        if (call.state == CallView.State.RINGING) {
+            note(s(R.string.players_calls_you, call.withName));
+            TextView answer = BrpUi.primaryButton(activity, s(R.string.players_answer));
+            answer.setOnClickListener(v -> hub.answerCall(true));
+            f.addView(answer);
+            action(f, s(R.string.players_only_listen), v -> hub.answerCall(false));
+            action(f, s(R.string.players_decline), v -> hub.players().declineCall());
+        } else if (call.state != CallView.State.IDLE) {
+            note(s(R.string.players_joined_by_dot, call.withName, PlayersWords.callState(activity, call)));
+            if (call.state == CallView.State.ACTIVE) {
+                action(f, s(call.muted ? R.string.players_unmute : R.string.players_mute), v -> hub.setMuted(!call.muted));
+            }
+            if (call.presenting) {
+                action(f, s(R.string.players_stop_presenting), v -> hub.stopScreen());
+            }
+            action(f, s(R.string.players_open_call), v -> openPlayers(null));
+            action(f, s(R.string.players_leave_call), v -> hub.players().leaveCall());
+        }
+        TextView all = BrpUi.primaryButton(activity, s(R.string.players_open_messages));
+        all.setOnClickListener(v -> openPlayers(""));
+        f.addView(all);
+
+        Overview overview = hub.overview();
+        java.util.List<ChatMessage> latest = new java.util.ArrayList<>(overview.last().values());
+        latest.sort((one, two) -> Long.compare(two.stored(), one.stored()));
+        FlowLayout recent = null;
+        for (ChatMessage message : latest.subList(0, Math.min(6, latest.size()))) {
+            if (recent == null) {
+                heading(R.string.players_recent);
+                recent = flow();
+            }
+            String conversation = message.conversation();
+            Integer unread = overview.unread().get(conversation);
+            String name = overview.nameOf(conversation);
+            action(recent, unread != null && unread > 0 ? name + " (" + unread + ")" : name, v -> openPlayers(conversation));
+        }
+        note(s(R.string.players_control_center_note));
+    }
+
+    private void openPlayers(String conversation) {
+        closeNow();
+        session.players().open(conversation);
     }
 
     // ------------------------------------------------------------------ Session

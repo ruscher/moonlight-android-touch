@@ -6,6 +6,8 @@ import java.net.UnknownHostException;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.crypto.AndroidCryptoProvider;
+import com.limelight.brp.players.PlayersActivity;
+import com.limelight.brp.players.PlayersHub;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.grid.PcGridAdapter;
@@ -142,6 +144,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
         ImageButton helpButton = findViewById(R.id.helpButton);
 
+        findViewById(R.id.playersButton).setOnClickListener(view -> startActivity(new Intent(this, PlayersActivity.class)));
         settingsButton.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -191,6 +194,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (PlayersHub.supported()) {
+            PlayersHub.get(this); // hears from now on when the app is on screen
+        }
 
         // Assume we're in the foreground when created to avoid a race
         // between binding to CMS and onResume()

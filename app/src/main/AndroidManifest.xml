@@ -15,6 +15,23 @@
         android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"
         android:maxSdkVersion="33" />
 
+    <!-- Players: the microphone, camera and screen are asked for when the person turns each one on -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
@@ -167,6 +184,44 @@
                 android:name="com.nvidia.rawCursorInput"
                 android:value="true" />
         </activity>
+
+        <!-- Players: conversations and calls. Answering comes in its intent, so only this app may start it -->
+        <activity
+            android:name=".brp.players.PlayersActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|orientation|screenSize|smallestScreenSize"
+            android:label="@string/players_title" />
+        <!-- Links with an invitation. It only fills the invitation in; the person goes on from there -->
+        <activity-alias
+            android:name=".brp.players.InvitationLink"
+            android:exported="true"
+            android:label="@string/players_title"
+            android:targetActivity=".brp.players.PlayersActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="invite"
+                    android:scheme="brpplayers" />
+            </intent-filter>
+        </activity-alias>
+        <activity
+            android:name=".brp.players.PlayersConsentActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".brp.players.PlayersCallService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone|mediaProjection|remoteMessaging" />
 
         <service
             android:name=".discovery.DiscoveryService"

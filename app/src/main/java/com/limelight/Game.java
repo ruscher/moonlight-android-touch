@@ -1456,8 +1456,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return false;
         }
 
-        // Big Remote Play: the Control Center owns key presses while it is open.
-        if (brp != null && brp.isControlCenterOpen()) {
+        // Big Remote Play: its panels own key presses while they are open.
+        if (brp != null && brp.isOverlayOpen()) {
             return brp.handleMenuKeyDown(event);
         }
 
@@ -1524,6 +1524,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return true;
             }
 
+            brp.keyWentDown(event.getKeyCode());
             conn.sendKeyboardInput(translated, KeyboardPacket.KEY_DOWN, getModifierState(event),
                     keyboardTranslator.hasNormalizedMapping(event.getKeyCode(), event.getDeviceId()) ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
         }
@@ -1588,6 +1589,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return (unicodeChar & KeyCharacterMap.COMBINING_ACCENT) == 0 && (unicodeChar & KeyCharacterMap.COMBINING_ACCENT_MASK) != 0;
             }
 
+            if (!brp.releasesKey(event.getKeyCode())) {
+                return true; // it was pressed in one of our panels
+            }
             conn.sendKeyboardInput(translated, KeyboardPacket.KEY_UP, getModifierState(event),
                     keyboardTranslator.hasNormalizedMapping(event.getKeyCode(), event.getDeviceId()) ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
         }
@@ -1609,7 +1613,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         //
         // For other cases of ACTION_MULTIPLE, we will not report those as handled so hopefully
         // they will be passed to us again as regular singular key events.
-        if (event.getKeyCode() != KeyEvent.KEYCODE_UNKNOWN || event.getCharacters() == null) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_UNKNOWN || event.getCharacters() == null || brp.isOverlayOpen()) {
             return false;
         }
 
@@ -2037,6 +2041,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         else if ((deviceSources & InputDevice.SOURCE_CLASS_JOYSTICK) != 0 && controllerHandler.tryHandleTouchpadEvent(event)) {
             return true;
+        }
+        else if (brp != null && brp.isOverlayOpen() && lastButtonState == 0) {
+            return false; // the pointer is over one of our panels, and holds nothing on the computer
         }
         else if ((eventSource & InputDevice.SOURCE_CLASS_POINTER) != 0 ||
                  (eventSource & InputDevice.SOURCE_CLASS_POSITION) != 0 ||

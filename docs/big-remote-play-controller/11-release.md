@@ -2,14 +2,14 @@
 
 ## Version
 
-`12.2-brpc3`, `versionCode 315` (set on `brp/modern-ui`; this branch adds to the
-same unreleased version). The system installer accepts it as an update of
-`12.2-brpc2` because the application id and the signing key are the same.
+`12.2-brpc4`, `versionCode 315` (unchanged since brpc3, so Android compares only
+the signature). The system installer accepts it as an update of
+`12.2-brpc3` because the application id and the signing key are the same.
 
 ## Gate before publishing
 
 Do not publish until these have passed on a real phone (see [10](10-testing.md)):
-build, install over brpc2, pair, stream, touch/OSC, keyboard bar, screen switch,
+build, install over brpc3, pair, stream, touch/OSC, keyboard bar, screen switch,
 disconnect/reconnect. As of this branch, only the automated part has passed.
 
 ## Build and sign
@@ -19,22 +19,26 @@ export ANDROID_HOME=$HOME/Android/Sdk JAVA_HOME=$HOME/Android/jdk-21
 git submodule update --init --recursive
 ./gradlew clean lintNonRootDebug testNonRootDebugUnitTest assembleNonRootRelease
 # sign with the Big Remote Play Controller key kept outside the repository (BRP-TOUCH.md)
-apksigner sign --ks <external keystore> --out BigRemotePlayController-12.2-brpc3.apk \
+apksigner sign --ks <external keystore> --out BigRemotePlayController-12.2-brpc4.apk \
   app/build/outputs/apk/nonRoot/release/app-nonRoot-release-unsigned.apk
-apksigner verify --print-certs BigRemotePlayController-12.2-brpc3.apk
-sha256sum BigRemotePlayController-12.2-brpc3.apk
-aapt2 dump badging BigRemotePlayController-12.2-brpc3.apk | head -3   # id, version
+apksigner verify --print-certs BigRemotePlayController-12.2-brpc4.apk
+sha256sum BigRemotePlayController-12.2-brpc4.apk
+aapt2 dump badging BigRemotePlayController-12.2-brpc4.apk | head -3   # id, version
 ```
 
-Check: package `io.github.bigremoteplay.controller`, version `12.2-brpc3`, the same
-certificate digest as brpc2, `lib/` contains arm64-v8a, armeabi-v7a, x86, x86_64.
+Check: package `io.github.bigremoteplay.controller`, version `12.2-brpc4`, the same
+certificate digest as brpc3, `lib/` contains arm64-v8a, armeabi-v7a, x86, x86_64.
 
 Then update the download link, SHA-256 and certificate digest in the main
 repository's README with the real values.
 
 ## Release notes (draft — only what exists)
 
-Big Remote Play Controller 12.2-brpc3
+Big Remote Play Controller 12.2-brpc4
+
+- Players: messages, voice and video calls and screen sharing with people you invite
+
+Already in 12.2-brpc3:
 
 - New Big Remote Play look and icon
 - Stream Control Center: pull the bar at the top or press Back

@@ -24,6 +24,8 @@ import com.limelight.brp.ModifierKeys;
 import com.limelight.brp.QualityPresets;
 import com.limelight.brp.StreamStats;
 import com.limelight.brp.TextChunker;
+import com.limelight.brp.players.PlayersHub;
+import com.limelight.brp.players.StreamPlayers;
 import com.limelight.brp.ui.RemoteKeyboardBar;
 import com.limelight.brp.ui.StreamControlCenter;
 import com.limelight.brp.ui.StreamSession;
@@ -35,7 +37,9 @@ import com.limelight.preferences.PreferenceConfiguration;
 
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Big Remote Play's layer over the stream activity: the Control Center, the key
@@ -51,7 +55,7 @@ import java.util.List;
  * started again with the new settings or entry. Sunshine has no way to change
  * them inside a running session, so the UI never pretends it does.
  */
-public class BrpStreamController implements StreamSession {
+public class BrpStreamController implements StreamSession, StreamPlayers.Stream {
     /** Optional: text for the spinner of a stream started by a reconnect. */
     public static final String EXTRA_REASON = "BrpReason";
 
@@ -68,6 +72,10 @@ public class BrpStreamController implements StreamSession {
 
     private final StreamControlCenter controlCenter;
     private final RemoteKeyboardBar keyboardBar;
+    /** Null on an Android too old for it. */
+    private final StreamPlayers players;
+    /** Physical keys the computer was told are down. */
+    private final Set<Integer> keysDown = new HashSet<>();
 
     private volatile HostEntries hostEntries;
     private volatile boolean hostEntriesFailed;
@@ -127,6 +135,7 @@ public class BrpStreamController implements StreamSession {
         keyboardBar.setHaptics(game.prefConfig.vibrateOsc);
 
         controlCenter = new StreamControlCenter(game, parent, this);
+        players = PlayersHub.supported() ? new StreamPlayers(game, parent, this) : null;
 
         int savedMode = prefs.getInt(PREF_PERF_MODE, -1);
         if (game.prefConfig.enablePerfOverlay) {
@@ -143,6 +152,7 @@ public class BrpStreamController implements StreamSession {
     /** The stream is up: show the handle, start the minimal overlay, read the host's entries. */
     void onConnected() {
         controlCenter.setHandleVisible(!isInPip());
+        showPlayers();
         applyPerfMode();
         loadHostEntries();
     }
@@ -152,18 +162,50 @@ public class BrpStreamController implements StreamSession {
         if (leaving) {
             return false;
         }
+        if (isPlayersOpen()) {
+            players.back();
+            return true;
+        }
         // Back opens the Control Center (which has Disconnect) instead of
         // dropping the stream; Back again closes it.
         controlCenter.toggle();
         return true;
     }
 
-    boolean isControlCenterOpen() {
-        return controlCenter.isOpen();
+    /** The Control Center or the Players panel has the input: nothing typed or pointed at may reach the computer. */
+    boolean isOverlayOpen() {
+        return controlCenter.isOpen() || isPlayersOpen();
+    }
+
+    private boolean isPlayersOpen() {
+        return players != null && players.isOpen();
+    }
+
+    private void showPlayers() {
+        if (players != null) {
+            players.setVisible(game.connected && !isInPip());
+        }
+    }
+
+    private void closeOverlay() {
+        if (isPlayersOpen()) {
+            players.back();
+        } else {
+            controlCenter.close();
+        }
+    }
+
+    void keyWentDown(int keyCode) {
+        keysDown.add(keyCode);
+    }
+
+    /** Whether the computer must hear that this key was released: always during the game, and for what was held when a panel opened. */
+    boolean releasesKey(int keyCode) {
+        return keysDown.remove(keyCode) || !isOverlayOpen();
     }
 
     /**
-     * A key went down while the Control Center is open. Gamepad B and Escape
+     * A key went down while the Control Center or the Players panel is open. Gamepad B and Escape
      * close it, A clicks the focused item; arrows and D-pad return false so
      * Android moves focus through the menu. Nothing reaches the computer.
      */
@@ -176,12 +218,12 @@ public class BrpStreamController implements StreamSession {
             case KeyEvent.KEYCODE_BACK:
                 // Navigation Back arrives through onBackPressed (virtual key flag);
                 // a controller's Back/Select button comes here.
-                controlCenter.close();
+                closeOverlay();
                 return true;
             case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_BUTTON_START:
-                controlCenter.close();
+                closeOverlay();
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A: {
                 View focused = game.getCurrentFocus();
@@ -214,6 +256,7 @@ public class BrpStreamController implements StreamSession {
             controlCenter.closeNow();
             keyboardBar.setVisible(false);
             controlCenter.setHandleVisible(false);
+            showPlayers();
             game.performanceOverlayView.setVisibility(View.GONE);
         } else {
             controlCenter.closeNow();
@@ -222,12 +265,19 @@ public class BrpStreamController implements StreamSession {
                 keyboardBar.view().bringToFront();
             }
             controlCenter.setHandleVisible(game.connected);
+            if (players != null) {
+                players.rebuild();
+            }
+            showPlayers();
             applyPerfMode();
         }
     }
 
     /** The stream is ending (activity stopping or connection lost). */
     void onStreamStopping() {
+        if (players != null && !stopped) {
+            players.end();
+        }
         stopped = true;
         handler.removeCallbacksAndMessages(null);
         keyboardBar.releaseAll();
@@ -522,13 +572,22 @@ public class BrpStreamController implements StreamSession {
         keyboardBar.shortcut(keyCode, modifiers);
     }
 
+    // ================================================================ players
+
+    @Override public StreamPlayers players() { return players; }
+
+    @Override
+    public void playersChanged() {
+        controlCenter.onPlayersChanged();
+    }
+
     // ================================================================ on-screen controller
 
     @Override
     public boolean onScreenControllerVisible() {
         // While the Control Center is open the controller is hidden on purpose;
         // report what it will be once the menu closes.
-        return controlCenter.isOpen() ? oscWasVisible
+        return isOverlayOpen() ? oscWasVisible
                 : game.virtualController != null && game.virtualController.isVisible();
     }
 
@@ -541,7 +600,7 @@ public class BrpStreamController implements StreamSession {
             game.virtualController = new VirtualController(game.controllerHandler,
                     (FrameLayout) game.streamView.getParent(), game);
             game.virtualController.refreshLayout();
-            if (controlCenter.isOpen()) {
+            if (isOverlayOpen()) {
                 game.virtualController.hide(); // never above the open menu
             }
         }
@@ -552,7 +611,7 @@ public class BrpStreamController implements StreamSession {
         if (!visible) {
             game.virtualController.releaseAll();
         }
-        if (controlCenter.isOpen()) {
+        if (isOverlayOpen()) {
             oscWasVisible = visible; // applied when the menu closes
         } else if (visible) {
             game.virtualController.show();
